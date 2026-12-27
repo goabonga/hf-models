@@ -11,7 +11,7 @@ const canvas = element.querySelector("canvas");
 const said = element.querySelector(".said");
 const pen = canvas.getContext("2d");
 const INK = "#000";
-const PAPER = "#ff8200";
+const PAPER = "#fe8a2c";
 const PIECE_MS = 35; // The Flipper writes about 30 pieces a second.
 const LINE = 11;
 const LINES = 5; // of an answer that show
@@ -22,7 +22,7 @@ const ROWS = [
   [..."qwertyuiop0123"].map((key, i) => [key, i < 11 ? 2 + 9 * i : [101, 111, 121][i - 11], 37]),
   [...[..."asdfghjkl"].map((key, i) => [key, 2 + 9 * i, 49]), ["delete", 83, 41],
     ["4", 101, 49], ["5", 111, 49], ["6", 121, 49]],
-  [...[..."zxcvbnm "].map((key, i) => [key, 2 + 9 * i, 61]), ["save", 75, 52],
+  [...[..."zxcvbnm "].map((key, i) => [key, 2 + 9 * i, 61]), ["ask", 75, 52],
     ["7", 101, 61], ["8", 111, 61], ["9", 121, 61]],
 ];
 
@@ -94,10 +94,10 @@ function drawMenu() {
 
 function drawKey(key, x, y, chosen) {
   const color = chosen ? PAPER : INK;
-  if (key === "save" || key === "delete") {
-    const [width, height] = key === "save" ? [24, 11] : [16, 9];
+  if (key === "ask" || key === "delete") {
+    const [width, height] = key === "ask" ? [24, 11] : [16, 9];
     (chosen ? roundBox : frame)(x, y, width, height);
-    if (key === "save") return write("secondary", x + 3, y + 8, "save", color);
+    if (key === "ask") return write("secondary", x + 5, y + 9, "ask", color);
     box(x + 2, y + 4, 12, 1, color);
     box(x + 3, y + 3, 2, 3, color);
     return box(x + 4, y + 2, 1, 5, color);
@@ -132,35 +132,35 @@ function drawKeyboard() {
   }));
 }
 
+// Words stay whole unless they are longer than a line, and a space may go past the end, where it
+// does not show.
 function lines() {
   const out = [];
-  for (const paragraph of state.answer.split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/(?<= )/)) {
-      // A space can go past the end of the line, where it does not show.
-      if (line && advance(line + word.trimEnd()) > WIDTH) {
-        out.push(line);
-        line = "";
+  let rest = state.answer;
+  while (rest) {
+    let [end, afterWord, used] = [0, 0, 0];
+    for (; end < rest.length && rest[end] !== "\n"; end++) {
+      used += glyph("secondary", rest[end])[0];
+      if (used > WIDTH && rest[end] !== " ") {
+        end = afterWord || end;
+        break;
       }
-      line += word;
+      if (rest[end] === " ") afterWord = end + 1;
     }
-    out.push(line);
+    out.push(rest.slice(0, end));
+    rest = rest.slice(rest[end] === "\n" ? end + 1 : end);
   }
   return out;
 }
 
-function advance(text) {
-  return [...text].reduce((sum, character) => sum + glyph("secondary", character)[0], 0);
-}
-
-// How far the text can go. The Flipper always has one line more.
+// The last line that can be the first one of the screen.
 function furthest() {
-  return Math.max(0, lines().length + 1 - LINES);
+  return Math.max(0, lines().length - LINES);
 }
 
 function drawAnswer() {
   frame(0, 0, 124, 64);
-  scrollbar(state.scroll, furthest());
+  scrollbar(state.scroll, furthest() && furthest() + 1);
   lines().slice(state.scroll, state.scroll + LINES)
     .forEach((line, i) => write("secondary", 3, 11 + LINE * i, line));
 }
@@ -194,7 +194,7 @@ function moveMenu(key) {
 }
 
 function press(key) {
-  if (key === "save") return ask();
+  if (key === "ask") return ask();
   if (key === "delete") {
     state.text = state.selected ? "" : state.text.slice(0, -1);
   } else {
@@ -204,18 +204,20 @@ function press(key) {
   state.selected = false;
 }
 
+// Goes to the key of another row that is the nearest to the chosen one.
+function changeRow(row) {
+  if (!ROWS[row]) return;
+  const [, x] = ROWS[state.row][state.column];
+  const distances = ROWS[row].map(([, left]) => Math.abs(left - x));
+  Object.assign(state, { row, column: distances.indexOf(Math.min(...distances)) });
+}
+
 function moveKeyboard(key) {
   const size = ROWS[state.row].length;
   if (key === "left") state.column = (state.column + size - 1) % size;
   if (key === "right") state.column = (state.column + 1) % size;
-  if (key === "up" && state.row > 0) {
-    state.row--;
-    if (state.column > ROWS[state.row].length - 6) state.column++;
-  }
-  if (key === "down" && state.row < 2) {
-    state.row++;
-    if (state.column > ROWS[state.row].length - 4) state.column--;
-  }
+  if (key === "up") changeRow(state.row - 1);
+  if (key === "down") changeRow(state.row + 1);
   if (key === "back") state.view = "menu";
   if (key === "ok" && state.typing) return ask();
   state.typing = false;
@@ -223,7 +225,7 @@ function moveKeyboard(key) {
 }
 
 function moveAnswer(key) {
-  if (key === "down") state.scroll = Math.min(state.scroll + 1, Math.max(0, furthest() - 1));
+  if (key === "down") state.scroll = Math.min(state.scroll + 1, furthest());
   if (key === "up") state.scroll = Math.max(state.scroll - 1, 0);
   if (key === "back") {
     state.asked++;
@@ -311,7 +313,7 @@ canvas.addEventListener("click", (event) => {
     push("ok");
   } else if (state.view === "keyboard") {
     ROWS.forEach((row, i) => row.forEach(([key, keyX, keyY], j) => {
-      const wide = key === "save" ? 24 : key === "delete" ? 16 : 7;
+      const wide = key === "ask" ? 24 : key === "delete" ? 16 : 7;
       const keyTop = 29 + 12 * i;
       if (x < keyX - 1 || x >= keyX - 1 + Math.max(wide, 9) || y < keyTop || y >= keyTop + 12) return;
       Object.assign(state, { row: i, column: j, typing: false });

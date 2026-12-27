@@ -19,7 +19,7 @@ datasets:
 
 The app that asks the [language models](https://huggingface.co/goabonga/flipper-llm) of a Flipper
 Zero, with the screen that it has there: choose a model, write a question of up to 47 characters
-about its subject, then save.
+about its subject, then ask.
 
 The models are the same files, and their answers are the ones of the likeliest words. They run on
 the server of this Space, not in the page.
