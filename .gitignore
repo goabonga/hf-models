@@ -8,3 +8,11 @@ build/
 *.jsonl
 *.safetensors
 *.gguf
+
+# OpenTofu and Terragrunt
+.terraform/
+.terragrunt-cache/
+generated_*.tf
+*.tfstate
+*.tfstate.*
+infra/modules/**/.terraform.lock.hcl
