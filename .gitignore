@@ -1,3 +1,10 @@
 .venv/
 __pycache__/
 .pytest_cache/
+
+# What the jobs make, when they run here: it goes to the Hub, never to GitHub
+build/
+*.tlm
+*.jsonl
+*.safetensors
+*.gguf
