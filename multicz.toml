@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+# Versions, changelogs and tags of each component, from the Conventional Commits.
+# Docs: https://goabonga.github.io/multicz/
+#
+# Each component is released on every push to `main` that touches its paths: `infra`, and each
+# project, for its code and its cards. The models and the datasets are versioned by the Hub.
+
+[project]
+commit_convention = "conventional"
+tag_format = "{component}-v{version}"
+initial_version = "0.0.0"
+state_file = ".multicz/state.json"
+# `[skip ci]`: a release commit must not start the pipeline again.
+release_commit_message = "chore(release): bump {summary}\n\n{body}\n\n[skip ci]"
+
+[project.bump_rules]
+feat = "minor"
+fix = "patch"
+perf = "patch"
+revert = "patch"
+
+[[project.changelog_sections]]
+title = "Added"
+types = ["feat"]
+
+[[project.changelog_sections]]
+title = "Fixed"
+types = ["fix"]
+
+[[project.changelog_sections]]
+title = "Performance"
+types = ["perf"]
+
+[components.infra]
+paths = ["infra/hub/**", "infra/modules/**"]
+changelog = "infra/CHANGELOG.md"
+
+[components.flipper-llm]
+paths = ["projects/flipper-llm/**"]
+changelog = "projects/flipper-llm/CHANGELOG.md"
