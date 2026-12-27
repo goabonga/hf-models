@@ -4,8 +4,12 @@
 # Versions, changelogs and tags of each component, from the Conventional Commits.
 # Docs: https://goabonga.github.io/multicz/
 #
-# Each component is released on every push to `main` that touches its paths: `infra`, and each
-# project, for its code and its cards. The models and the datasets are versioned by the Hub.
+# There are two kinds of components:
+#
+# - a library is released on every push to `main` that touches its paths: `infra`, and each
+#   project, for its code and its cards. The models and the datasets are versioned by the Hub;
+# - a deployment, `hub-<env>`, is what an environment holds. It is bumped only after a successful
+#   apply. `depends_on` lists what it ships, for its changelog.
 
 [project]
 commit_convention = "conventional"
@@ -33,6 +37,11 @@ types = ["fix"]
 title = "Performance"
 types = ["perf"]
 
+# The changelog of a deployment holds what it ships (depends_on).
+[plugins.upstream-notes]
+max_commits = 30
+include_prereleases = false
+
 [components.infra]
 paths = ["infra/hub/**", "infra/modules/**"]
 changelog = "infra/CHANGELOG.md"
@@ -40,3 +49,10 @@ changelog = "infra/CHANGELOG.md"
 [components.flipper-llm]
 paths = ["projects/flipper-llm/**"]
 changelog = "projects/flipper-llm/CHANGELOG.md"
+
+[components.hub-production]
+paths = ["infra/configs/production/**"]
+# Written by the release itself.
+exclude_paths = ["infra/configs/production/CHANGELOG.md"]
+changelog = "infra/configs/production/CHANGELOG.md"
+depends_on = ["infra", "flipper-llm"]

@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+# Deploys to the Hub once a deployment pull request (see hub-plan.yml) is merged into hub/<env>,
+# and the job approved: OpenTofu applies infra/hub, then the files of projects/ are sent to the
+# repositories.
+#
+# The merge is only the go signal. The branch is realigned on main, whose commits are signed, and
+# only what was reviewed is deployed: the files must be the ones of the pull request, and the plan
+# must have the same digest. Otherwise nothing is applied: the merge is undone, and a new plan
+# opens a new pull request.
+#
+# The deployment is then released as hub-<env>: the release commit goes to main, and hub/<env>
+# follows it.
+
+name: hub-apply
+
+on:
+  push:
+    branches: ["hub/*"]
+
+# Every apply pushes its release commit to main: one at a time.
+concurrency:
+  group: hub-apply
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  environment:
+    name: environment
+    # The release commit of a deployment is pushed here too, and an undone merge goes back to it.
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release)') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - id: name
+        run: echo "name=${GITHUB_REF_NAME#hub/}" | tee -a "$GITHUB_OUTPUT"
+
+  apply:
+    name: apply (${{ needs.environment.outputs.name }})
+    needs: [environment]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Its secrets can write, and .github/environments/ says who approves it.
+    environment: hub-${{ needs.environment.outputs.name }}-apply
+    env:
+      ENV: ${{ needs.environment.outputs.name }}
+    outputs:
+      replan: ${{ steps.undo.outputs.replan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_PAT }}
+          persist-credentials: true # zizmor: ignore[artipacked] pushes the release commit
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # This job holds secrets: nothing comes from what another run stored.
+          enable-cache: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.9
+          tofu_wrapper: false
+      - uses: ./.github/actions/setup-terragrunt # zizmor: ignore[self-repository]
+      - name: Install multicz and the client of the Hub
+        run: uv sync --frozen --no-default-groups --group release --group hub
+      - name: Sign the commits and the tags
+        uses: ./.github/actions/signing-key # zizmor: ignore[self-repository]
+        with:
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Check that main holds the files that were reviewed
+        id: files
+        run: |
+          set -euo pipefail
+          # Another merge, or an undone one, replaced this deployment while it waited.
+          current=$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "::error::${GITHUB_REF_NAME} moved on: this run is outdated, nothing was applied"
+            exit 1
+          fi
+          git fetch --quiet origin main
+          # What a deployment ships: the same list is in hub-plan.yml.
+          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" infra/hub infra/modules "infra/configs/${ENV}")
+          if ! git diff --quiet "$GITHUB_SHA" origin/main -- "${paths[@]}"; then
+            git diff --stat "$GITHUB_SHA" origin/main -- "${paths[@]}" | tee result.txt
+            echo "::error::main changed since the review: nothing was applied, a new pull request will open"
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          git switch --quiet --force-create "$GITHUB_REF_NAME" origin/main
+      - name: Check that the plan is the one that was reviewed
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          # The pull request whose merge started this run.
+          reviewed=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+            | jq -r --arg base "$GITHUB_REF_NAME" --arg head "plan/hub-${ENV}" \
+              '[.[] | select(.merged_at != null and .base.ref == $base and .head.ref == $head)][0].body // empty
+               | [scan("Digest of the plan: `([0-9a-f]{64})`")[0]] | last // empty')
+          infra/scripts/plan.sh "$RUNNER_TEMP"
+          if [ "$reviewed" != "$(cat "$RUNNER_TEMP/digest")" ]; then
+            jq -r '.[] | "\(.actions | join(", ")) \(.address)"' "$RUNNER_TEMP/changes.json" | tee result.txt
+            echo "::error::the plan is not the reviewed one: nothing was applied, a new pull request will open"
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - name: Undo the merge
+        # The branch must say what is deployed: with the merge kept, the next plan would find
+        # nothing left to deploy.
+        id: undo
+        if: failure() && (steps.files.outputs.refused == 'true' || steps.plan.outputs.refused == 'true')
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"; then
+            echo "::error::cannot undo the merge: ${GITHUB_REF_NAME} did not move forward from ${BEFORE}"
+            exit 1
+          fi
+          git push --force-with-lease="${GITHUB_REF_NAME}:${GITHUB_SHA}" \
+            origin "${BEFORE}:refs/heads/${GITHUB_REF_NAME}"
+          echo "replan=true" >> "$GITHUB_OUTPUT"
+
+      - name: Apply the plan
+        shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: >-
+          terragrunt run --non-interactive --no-color --log-level error --tf-forward-stdout
+          --working-dir infra/hub -- apply -no-color -input=false "$RUNNER_TEMP/tfplan"
+          2>&1 | tee result.txt
+      - name: Send the files to the repositories
+        shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: uv run --no-sync scripts/sync_hub.py "$ENV" 2>&1 | tee -a result.txt
+
+      - name: Release the deployment
+        env:
+          COMPONENT: hub-${{ needs.environment.outputs.name }}
+        run: |
+          set -euo pipefail
+          # Without a commit of its own to release, the deployment still happened.
+          bump=(--component "$COMPONENT")
+          if ! uv run --no-sync multicz plan --output json \
+            | jq -se --arg c "$COMPONENT" 'any(.[]; .bumps[$c]?)' > /dev/null; then
+            bump=(--force "${COMPONENT}:patch")
+          fi
+          uv run --no-sync multicz bump "${bump[@]}" --commit --tag --sign --output json | tee bump-result.json
+          # main first: it refuses the commit if it moved on, before anything else is touched.
+          git push origin HEAD:refs/heads/main
+          git push --force-with-lease="${GITHUB_REF_NAME}:${GITHUB_SHA}" \
+            origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          jq -r '.git.tags[] | "refs/tags/\(.)"' bump-result.json | xargs git push origin
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          commit=$(jq -r '.git.commit' bump-result.json)
+          for tag in $(jq -r '.git.tags[]' bump-result.json); do
+            uv run --no-sync multicz release-notes --tag "$tag" --output md > "notes-${tag}.md"
+            gh release create "$tag" --target "$commit" --title "$tag" \
+              --notes-file "notes-${tag}.md" --latest=false
+          done
+      - name: Close the issue
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: >-
+          scripts/deployment-request.sh deployed "hub/${ENV}"
+          "Deployed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "apply (${ENV})" "$JOB_STATUS" --file result.txt
+
+  replan:
+    name: replan
+    # In its own job: starting a workflow needs a permission that the job holding the credentials
+    # does not get.
+    needs: [apply]
+    if: failure() && needs.apply.outputs.replan == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts hub-plan
+    steps:
+      - name: Start a new plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hub-plan.yml --repo "$GITHUB_REPOSITORY" --ref main

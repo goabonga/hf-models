@@ -2,11 +2,11 @@
 # Copyright (c) 2026 Chris
 
 # Releases the components that multicz finds changed, once the ci of main succeeded: main.yml
-# calls it. Commits, tags and releases are made with the GH_PAT personal access token, never with
-# github-actions[bot].
+# calls it. The deployments (hub-<env>) are released by hub-apply.yml. Commits, tags and releases
+# are made with the GH_PAT personal access token, never with github-actions[bot].
 #
-# The commit that was tested must still be the last one of main. Otherwise
-# nothing is released: the run of the newer push does it.
+# The commit that was tested must still be the last one of main, but for the records of the
+# deployments. Otherwise nothing is released: the run of the newer push does it.
 
 name: release
 
@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           uv run --no-sync multicz plan --summary "$GITHUB_STEP_SUMMARY"
           mapfile -t components < <(uv run --no-sync multicz plan --output json \
-            | jq -r 'select(.bumps != null) | .bumps | keys[]')
+            | jq -r 'select(.bumps != null) | .bumps | keys[] | select(startswith("hub-") | not)')
           if [ "${#components[@]}" -eq 0 ]; then exit 0; fi
           uv run --no-sync multicz bump "${components[@]/#/--component=}" \
             --commit --tag --sign --output json | tee bump-result.json

@@ -9,7 +9,8 @@
 #               they must be signed first
 #   ready       nothing else is needed before the tests and the release
 #
-# The release commits (`chore(release)`), which start no pipeline, do not supersede a commit.
+# The records of the deployments (`chore(release)` commits, which start no pipeline) do not
+# supersede a commit.
 #
 # With --sign, the unsigned commits are signed with the key that git is set to use, and main is
 # moved with a lease. That push starts the pipeline again.
@@ -37,7 +38,8 @@ if superseded; then
   exit 0
 fi
 
-base=$(git describe --tags --abbrev=0 --match '*-v*' origin/main 2> /dev/null \
+# A deployment may be recorded on commits that nobody signed yet: its tag says nothing of them.
+base=$(git describe --tags --abbrev=0 --match '*-v*' --exclude 'hub-*' origin/main 2> /dev/null \
   || git rev-list --max-parents=0 origin/main)
 gh api --paginate "repos/${GITHUB_REPOSITORY}/compare/${base}...${tip}?per_page=100" \
   --jq '.commits[] | [.sha, .commit.verification.reason] | @tsv' > verified.tsv
@@ -66,7 +68,7 @@ fi
 # A new commit takes the place of each one: a tag would stay on the old one.
 tags=$(git tag --contains "$first" --merged "$tip")
 if [ -n "$tags" ]; then
-  echo "a release was recorded on commits that are not signed: ${tags//$'\n'/, }. Sign them and move the tags by hand" >&2
+  echo "a deployment was recorded on commits that are not signed: ${tags//$'\n'/, }. Sign them and move the tags by hand" >&2
   exit 1
 fi
 git switch --quiet --detach "$tip"

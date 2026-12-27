@@ -3,7 +3,7 @@
 
 # Everything that a push to main starts, in one run:
 #
-#   sign -> ci -> release
+#   sign -> ci -> release -> plan
 #
 # GitHub's "Rebase and merge" recreates the commits of a pull request without a signature. The
 # sign job signs them again and moves main: that push starts a run of its own, which does the
@@ -94,3 +94,19 @@ jobs:
       GH_PAT: ${{ secrets.GH_PAT }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+
+  plan:
+    name: plan
+    # After the release, so that the plan sees what was released. In its own job: starting a
+    # workflow needs a permission that no other job gets.
+    needs: [release]
+    if: needs.release.outputs.state == 'ready'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts hub-plan
+    steps:
+      - name: Look for something to deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hub-plan.yml --repo "$GITHUB_REPOSITORY" --ref main
