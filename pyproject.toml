@@ -20,7 +20,7 @@ dev = [
     "types-pyyaml>=6.0",
     "zizmor>=1.33",
 ]
-# What scripts/sync_hub.py needs, which runs next to the token of the Hub.
+# What sync_hub.py and launch_job.py need, which run next to the token of the Hub.
 hub = [
     "huggingface-hub>=2.8",
     "pyyaml>=6.0",
