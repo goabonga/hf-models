@@ -132,35 +132,35 @@ function drawKeyboard() {
   }));
 }
 
+// Words stay whole unless they are longer than a line, and a space may go past the end, where it
+// does not show.
 function lines() {
   const out = [];
-  for (const paragraph of state.answer.split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/(?<= )/)) {
-      // A space can go past the end of the line, where it does not show.
-      if (line && advance(line + word.trimEnd()) > WIDTH) {
-        out.push(line);
-        line = "";
+  let rest = state.answer;
+  while (rest) {
+    let [end, afterWord, used] = [0, 0, 0];
+    for (; end < rest.length && rest[end] !== "\n"; end++) {
+      used += glyph("secondary", rest[end])[0];
+      if (used > WIDTH && rest[end] !== " ") {
+        end = afterWord || end;
+        break;
       }
-      line += word;
+      if (rest[end] === " ") afterWord = end + 1;
     }
-    out.push(line);
+    out.push(rest.slice(0, end));
+    rest = rest.slice(rest[end] === "\n" ? end + 1 : end);
   }
   return out;
 }
 
-function advance(text) {
-  return [...text].reduce((sum, character) => sum + glyph("secondary", character)[0], 0);
-}
-
-// How far the text can go. The Flipper always has one line more.
+// The last line that can be the first one of the screen.
 function furthest() {
-  return Math.max(0, lines().length + 1 - LINES);
+  return Math.max(0, lines().length - LINES);
 }
 
 function drawAnswer() {
   frame(0, 0, 124, 64);
-  scrollbar(state.scroll, furthest());
+  scrollbar(state.scroll, furthest() && furthest() + 1);
   lines().slice(state.scroll, state.scroll + LINES)
     .forEach((line, i) => write("secondary", 3, 11 + LINE * i, line));
 }
@@ -225,7 +225,7 @@ function moveKeyboard(key) {
 }
 
 function moveAnswer(key) {
-  if (key === "down") state.scroll = Math.min(state.scroll + 1, Math.max(0, furthest() - 1));
+  if (key === "down") state.scroll = Math.min(state.scroll + 1, furthest());
   if (key === "up") state.scroll = Math.max(state.scroll - 1, 0);
   if (key === "back") {
     state.asked++;
