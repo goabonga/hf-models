@@ -1,0 +1,25 @@
+# What production is: the state of OpenTofu, and the repositories of the Hub.
+
+remote_state:
+  # The bucket of goabonga/vps, on OVHcloud Object Storage (S3 API). Credentials via
+  # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+  bucket: infra-ovh-tfstate
+  region: gra
+  endpoint: https://s3.gra.io.cloud.ovh.net/
+
+hub:
+  # User or organization of the Hub that owns the repositories.
+  namespace: goabonga
+  # Key: the directory of projects/ whose files the repository holds.
+  #   type: model, dataset or space
+  #   name: its name on the Hub
+  #   private: false by default
+  #   sdk: gradio, docker or static, for a Space only
+  # Removing an entry deletes the repository and everything it holds.
+  repositories:
+    flipper-llm/model:
+      type: model
+      name: flipper-llm
+    flipper-llm/dataset:
+      type: dataset
+      name: flipper-llm

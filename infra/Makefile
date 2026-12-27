@@ -8,9 +8,11 @@ help: ## Show the targets
 
 fmt: ## Format the files
 	tofu fmt -recursive modules
+	terragrunt hcl format
 
 fmt-check: ## Check the format
 	tofu fmt -check -recursive modules
+	terragrunt hcl format --check
 
 validate: ## Check the module, without a token
 	tofu -chdir=modules/hub init -backend=false -input=false
