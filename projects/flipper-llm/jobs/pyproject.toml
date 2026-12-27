@@ -10,7 +10,10 @@ license = "MIT"
 dependencies = ["huggingface-hub>=2.8"]
 
 [dependency-groups]
-dev = ["pytest>=9.2"]
+dev = [
+    "gradio==6.34.0",
+    "pytest>=9.2",
+]
 train = [
     "numpy>=2.3",
     "torch>=2.9",
@@ -31,4 +34,4 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../space"]

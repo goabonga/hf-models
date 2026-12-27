@@ -23,3 +23,7 @@ hub:
     flipper-llm/dataset:
       type: dataset
       name: flipper-llm
+    flipper-llm/space:
+      type: space
+      name: flipper-llm
+      sdk: gradio
