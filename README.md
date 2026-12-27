@@ -8,11 +8,11 @@ pull requests of the Hub.
 
 | Project | On the Hub |
 | --- | --- |
-| [`flipper-llm`](projects/flipper-llm) | [model](https://huggingface.co/goabonga/flipper-llm), [dataset](https://huggingface.co/datasets/goabonga/flipper-llm): language models that run on a Flipper Zero |
+| [`flipper-llm`](projects/flipper-llm) | [model](https://huggingface.co/goabonga/flipper-llm), [dataset](https://huggingface.co/datasets/goabonga/flipper-llm), [Space](https://huggingface.co/spaces/goabonga/flipper-llm): language models that run on a Flipper Zero, and its screen to try them |
 
 | Directory | Holds |
 | --- | --- |
-| `projects/<project>/<repository>/` | the card (`README.md`) of a repository of the Hub |
+| `projects/<project>/<repository>/` | the card (`README.md`) of a repository of the Hub, and the app of a Space |
 | `projects/<project>/jobs/` | the code that makes the datasets and the models, and `jobs.toml`, which says how to run it |
 | `infra/configs/<env>/config.yaml` | the repositories to create, and the directory that each one is described by |
 | `infra/hub/`, `infra/modules/hub/` | what creates them, with OpenTofu, Terragrunt and the [`goabonga/huggingface`](https://github.com/goabonga/terraform-provider-huggingface) provider |
@@ -20,7 +20,7 @@ pull requests of the Hub.
 
 ## How a change reaches the Hub
 
-### The repositories and their cards
+### The repositories, their cards and the Spaces
 
 1. A pull request into `main` runs the checks (`ci`).
 2. Once it is merged, `main` signs its commits if needed, tests them, and releases each component
@@ -29,7 +29,7 @@ pull requests of the Hub.
    repositories with their description. If something differs, it opens a pull request into
    `hub/production`, with the plan and the commits to deploy.
 4. Merging that pull request, then approving the job, starts `hub-apply`: it creates or changes the
-   repositories, sends the cards, and releases the deployment as `hub-production`.
+   repositories, sends the cards and the Spaces, and releases the deployment as `hub-production`.
 
 `hub-apply` only does what was reviewed. If `main` or the plan changed since, it applies nothing and
 a new pull request opens. **Removing a repository from `config.yaml` deletes it from the Hub, with
@@ -65,7 +65,11 @@ uv run evaluate.py GPIO
 uv run train.py GPIO --output build
 # With a server like llama-server on port 8000.
 uv run generate.py U2F --output build/dataset
+# The Space, on http://127.0.0.1:7860. MODELS is a directory of .tlm files, the Hub by default.
+MODELS=build uv run ../space/app.py
 ```
+
+The tests of the Space are with the ones of the jobs, whose code they compare it with.
 
 ## Add a project
 
