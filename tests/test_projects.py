@@ -6,6 +6,8 @@
 jobs/ holds the code of a project: it is not a repository of the Hub.
 """
 
+import tomllib
+
 import sync_hub
 
 
@@ -24,3 +26,10 @@ def test_the_data_stays_on_the_hub() -> None:
     for repository in sync_hub.repositories("production"):
         if repository.type != "space":
             assert {path.name for path in repository.directory.iterdir()} == kept
+
+
+def test_a_deployment_ships_every_component() -> None:
+    root = tomllib.loads((sync_hub.ROOT / "multicz.toml").read_text())["components"]
+    projects = {path.name for path in (sync_hub.ROOT / "projects").iterdir() if path.is_dir()}
+    assert projects <= root.keys()
+    assert set(root["hub-production"]["depends_on"]) == {"infra", *projects}
