@@ -117,8 +117,11 @@ ones.
    | `HF_TOKEN` | `hub-production-plan` | a token of the Hub that can read the repositories |
    | `HF_TOKEN` | `hub-production-apply` | a token of the Hub that can write to the repositories of the namespace |
    | `HF_TOKEN` | `hub-jobs` | a token of the Hub that can start jobs, and open pull requests on the repositories of the projects. The job gets it |
-   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `hub-production-plan` | an access to the bucket of the state that can read `hf-models/production/` |
-   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `hub-production-apply` | an access to the bucket of the state that can read and write `hf-models/production/` |
+
+   The ones of the bucket of the state, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in
+   `hub-production-plan` (read) and `hub-production-apply` (read and write), are not set here:
+   `infra/scripts/push-secrets.sh` of [`vps`](https://github.com/goabonga/vps) writes them, from
+   the accesses that its bootstrap creates.
 
 4. Push `main`, which starts the pipeline, and the branch of the deployments, at the first commit for
    the first deployment to be a pull request:
