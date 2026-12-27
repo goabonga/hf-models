@@ -1,0 +1,42 @@
+# What each model reads in https://docs.flipper.net/zero, and what it is about. A path that ends with
+# /* is for all the pages under it. The Wi-Fi board has none that is about its use.
+
+[Sub-GHz]
+about = "Sub-GHz radio on the Flipper Zero: remotes, signals, frequencies and the Sub-GHz app"
+pages = ["sub-ghz", "sub-ghz/*"]
+
+[GPIO]
+about = "the GPIO pins of the Flipper Zero, their limits and the GPIO app"
+pages = ["gpio-and-modules"]
+
+[BadUSB]
+about = "BadUSB on the Flipper Zero: scripts, keyboard layouts and the BadUSB app"
+pages = ["bad-usb"]
+
+[RFID]
+about = "125 kHz RFID on the Flipper Zero: cards, tags, animal microchips and the 125 kHz RFID app"
+pages = ["rfid", "rfid/*"]
+
+[NFC]
+about = "NFC on the Flipper Zero: cards, keys, magic cards and the NFC app"
+pages = ["nfc", "nfc/*"]
+
+[Infrared]
+about = "infrared on the Flipper Zero: remotes, signals and the Infrared app"
+pages = ["infrared", "infrared/*"]
+
+[iButton]
+about = "iButton on the Flipper Zero: contact keys, blanks and the iButton app"
+pages = ["ibutton", "ibutton/*"]
+
+[U2F]
+about = "the Flipper Zero as a U2F security key"
+pages = ["u2f"]
+
+[Bluetooth]
+about = "Bluetooth on the Flipper Zero: the phone, the mobile app and the remote controllers"
+pages = ["mobile-app", "apps/controllers"]
+
+[Flipper]
+about = "the Flipper Zero itself: buttons, settings, power, microSD card, updates, qFlipper, apps"
+pages = ["basics/*", "qflipper", "apps", "apps/troubleshoot"]

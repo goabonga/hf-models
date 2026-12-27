@@ -79,7 +79,8 @@ def exam(data: Path, model: str, rng: random.Random, count: int) -> list:
     """(kind, question, answer) of the test split, as many for each kind of question"""
     kinds: dict = {}
     for fact in facts(data, model, "test"):
-        kind = "topics" if fact.key.startswith("topic/") else fact.key
+        prefix = fact.key.split("/")[0]
+        kind = {"topic": "topics", "doc": "documentation"}.get(prefix, fact.key)
         kinds.setdefault(kind, []).append(fact)
     out = []
     for kind, choices in kinds.items():
