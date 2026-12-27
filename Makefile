@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Chris
 
-.PHONY: help install format lint typecheck
+.PHONY: help install format lint typecheck test
 
 help: ## Show the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,3 +18,6 @@ lint: ## Check the Python files
 
 typecheck: ## Check the types
 	uv run mypy
+
+test: ## Run the tests
+	uv run pytest
