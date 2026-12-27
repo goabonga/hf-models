@@ -1,0 +1,20 @@
+# The jobs of the project, for scripts/launch_job.py: Hugging Face runs them on its machines, in a
+# copy of this directory. The command gets the targets as its arguments.
+# Machines and prices: https://huggingface.co/docs/hub/jobs-pricing
+
+[generate]
+# vLLM comes with its image.
+image = "vllm/vllm-openai:v0.36.0"
+flavor = "l4x1"
+timeout = "2h"
+command = './generate.sh "$@"'
+# One pull request for all: the files of the dataset hold every model.
+together = true
+
+[train]
+image = "ghcr.io/astral-sh/uv:python3.13-bookworm"
+flavor = "cpu-upgrade"
+timeout = "4h"
+command = 'uv run --frozen --no-dev train.py "$@" --threads 8 --publish'
+# One job and one pull request for each model.
+together = false
