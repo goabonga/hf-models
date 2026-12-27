@@ -2,6 +2,14 @@
 
 All notable changes to this component are documented here.
 
+## [0.1.1] - 2026-12-27
+
+### Upstream: flipper-llm (v0.1.0 → v0.2.0)
+
+- feat(flipper-llm): use the keyboard of the app for the official firmware (25f0b3f)
+- fix(flipper-llm): scroll and cut the answers as the app does (0c23735)
+- feat(flipper-llm): use the orange of qflipper (9aa5a0e)
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

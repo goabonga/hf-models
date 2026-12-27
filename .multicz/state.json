@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "git_head": "9aa5a0e5a9ab56ad999d9c589450a2aac5c3721e",
-  "git_head_short": "9aa5a0e",
-  "timestamp": "2026-12-27T17:05:55Z",
+  "git_head": "ece6611bab81b138b60c46aa3b167fab8201be6a",
+  "git_head_short": "ece6611",
+  "timestamp": "2026-12-27T17:07:52Z",
   "components": {
-    "flipper-llm": {
-      "version": "0.2.0",
-      "tag": "flipper-llm-v0.2.0",
+    "hub-production": {
+      "version": "0.1.1",
+      "tag": "hub-production-v0.1.1",
       "tag_sha": null
     }
   }
