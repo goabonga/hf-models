@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 
 # What the jobs make, when they run here: it goes to the Hub, never to GitHub
 build/

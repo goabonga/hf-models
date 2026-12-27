@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+.PHONY: help install format lint
+
+help: ## Show the targets
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+install: ## Install the tools
+	uv sync
+
+format: ## Format the Python files
+	uv run ruff format
+
+lint: ## Check the Python files
+	uv run ruff format --check
+	uv run ruff check
