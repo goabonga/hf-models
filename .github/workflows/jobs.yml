@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+# Starts a job of a project on Hugging Face, by hand: the dataset and the models are made there, and
+# never go through GitHub. The job proposes them as a pull request of the Hub.
+#
+# The jobs are billed: the environment hub-jobs asks for an approval.
+
+name: jobs
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: The project
+        type: choice
+        options: [flipper-llm]
+      job:
+        description: The job
+        type: choice
+        options: [generate, train]
+      targets:
+        description: The models, separated by commas
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    name: launch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: hub-jobs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # This job holds a secret: nothing comes from what another run stored.
+          enable-cache: false
+      - run: uv sync --frozen --no-default-groups --group hub
+      - name: Start the jobs
+        shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PROJECT: ${{ inputs.project }}
+          JOB: ${{ inputs.job }}
+          TARGETS: ${{ inputs.targets }}
+        run: >-
+          uv run --no-sync scripts/launch_job.py "$PROJECT" "$JOB" "$TARGETS" --commit "$GITHUB_SHA"
+          2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

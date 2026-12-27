@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+[project]
+name = "hf-models"
+version = "0.0.0"
+description = "The projects that goabonga publishes on the Hugging Face Hub."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "actionlint-py>=1.7",
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0",
+    "zizmor>=1.33",
+]
+# What sync_hub.py and launch_job.py need, which run next to the token of the Hub.
+hub = [
+    "huggingface-hub>=2.8",
+    "pyyaml>=6.0",
+]
+# Pinned: the pipelines run it next to the GH_PAT token and the GPG key.
+release = ["multicz==1.11.1"]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "hub", "release"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+
+[tool.mypy]
+strict = true
+mypy_path = "scripts"
+files = ["scripts", "tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# E, F, B: mistakes. I: the order of the imports. S: what weakens the security.
+select = ["E", "F", "B", "I", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["S603", "S607"] # the commands are lists, found in the PATH
+"projects/*/jobs/**" = ["S101", "S311"] # no secret is made of what random draws
+"tests/**" = ["S101", "S603"] # pytest uses assert, and the commands are lists

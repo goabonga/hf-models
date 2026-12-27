@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# What the jobs make, when they run here: it goes to the Hub, never to GitHub
+build/
+*.tlm
+*.jsonl
+*.safetensors
+*.gguf
+
+# OpenTofu and Terragrunt
+.terraform/
+.terragrunt-cache/
+generated_*.tf
+*.tfstate
+*.tfstate.*
+infra/modules/**/.terraform.lock.hcl

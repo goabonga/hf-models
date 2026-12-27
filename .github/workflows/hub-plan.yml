@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+# Says what is not deployed yet, for each environment of infra/configs/.
+#
+# A deployment is pending when the plan of infra/hub has changes, or when main differs from
+# hub/<env>, the branch that says what was deployed, on what a deployment ships. Then this opens
+# or updates a pull request from plan/hub-<env> into hub/<env>, and an issue that tracks it:
+# merging the pull request starts hub-apply.yml.
+#
+# The pull request shows the plan, whose sensitive values OpenTofu hides, and holds the digest of
+# its changes (infra/scripts/plan.sh): the apply refuses to do anything else.
+
+name: hub-plan
+
+on:
+  # Started by main.yml after a release, by the apply when it refuses a plan, or by hand.
+  workflow_dispatch: {}
+  # Every week too: the Hub may have changed without any commit.
+  schedule:
+    - cron: "26 5 * * 1"
+
+concurrency:
+  group: hub-plan
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  environments:
+    name: environments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          set -euo pipefail
+          list=$(for file in infra/configs/*/config.yaml; do basename "$(dirname "$file")"; done \
+            | jq -Rnc '[inputs]')
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+
+  plan:
+    name: plan (${{ matrix.env }})
+    needs: [environments]
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJson(needs.environments.outputs.list) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Not the environment of the apply, which waits for an approval and can write.
+    environment: hub-${{ matrix.env }}-plan
+    env:
+      ENV: ${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.9
+          tofu_wrapper: false
+      - uses: ./.github/actions/setup-terragrunt # zizmor: ignore[self-repository]
+      - name: Plan
+        id: plan
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          # No lock: this plan writes no state. The apply makes its own, under the lock.
+          infra/scripts/plan.sh "$RUNNER_TEMP" -lock=false
+          pending=false
+          if [ "$(jq length "$RUNNER_TEMP/changes.json")" -gt 0 ]; then pending=true; fi
+          # What a deployment ships: the same list is in hub-apply.yml.
+          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" infra/hub infra/modules "infra/configs/${ENV}")
+          deployed="origin/hub/${ENV}"
+          if ! git rev-parse --verify --quiet "$deployed" > /dev/null; then
+            echo "::error::branch hub/${ENV} does not exist - create it once (see README.md)"
+            exit 1
+          fi
+          if ! git diff --quiet "$deployed" HEAD -- "${paths[@]}"; then pending=true; fi
+          echo "pending=$pending" | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "A deployment of **${ENV}** is pending."
+            echo
+            echo "Repositories of the Hub:"
+            echo
+            jq -r 'map(select(.address | startswith("output.") | not))
+              | if length == 0 then "- no change" else .[] | "- \(.actions | join(", ")) `\(.address)`" end' \
+              "$RUNNER_TEMP/changes.json"
+            echo
+            echo "Commits not deployed yet:"
+            echo
+            git log --max-count=30 --format='- %h %s' "${deployed}..HEAD" -- "${paths[@]}"
+          } > "$RUNNER_TEMP/summary.md"
+          {
+            echo
+            echo "<details><summary>Files that change</summary>"
+            echo
+            echo '```'
+            git diff --stat=100 "$deployed" HEAD -- "${paths[@]}" | tail -n 100
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>Plan</summary>"
+            echo
+            echo '```'
+            # A pull request holds 65,536 characters.
+            head -c 40000 "$RUNNER_TEMP/plan.txt"
+            echo
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "Digest of the plan: \`$(cat "$RUNNER_TEMP/digest")\`"
+          } > "$RUNNER_TEMP/details.md"
+          if [ "$pending" = true ]; then
+            cat "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/details.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Nothing to deploy to **${ENV}**." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Open or update the pull request and the issue
+        if: steps.plan.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          # They sign the commit of the pull request.
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: >-
+          scripts/deployment-request.sh open "hub/${ENV}" HEAD
+          "hub(${ENV}): deploy to the hugging face hub"
+          "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/details.md"
+      - name: Close the pull request and the issue that are not needed anymore
+        if: steps.plan.outputs.pending == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: scripts/deployment-request.sh close "hub/${ENV}" "Nothing is pending anymore." --merged

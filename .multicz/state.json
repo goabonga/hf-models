@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "git_head": "78e6557cfc4b68dd80854e9330105a494bcbbff6",
+  "git_head_short": "78e6557",
+  "timestamp": "2026-12-27T14:51:16Z",
+  "components": {
+    "infra": {
+      "version": "0.1.0",
+      "tag": "infra-v0.1.0",
+      "tag_sha": null
+    },
+    "flipper-llm": {
+      "version": "0.1.0",
+      "tag": "flipper-llm-v0.1.0",
+      "tag_sha": null
+    }
+  }
+}

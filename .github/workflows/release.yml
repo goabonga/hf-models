@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+# Releases the components that multicz finds changed, once the ci of main succeeded: main.yml
+# calls it. The deployments (hub-<env>) are released by hub-apply.yml. Commits, tags and releases
+# are made with the GH_PAT personal access token, never with github-actions[bot].
+#
+# The commit that was tested must still be the last one of main, but for the records of the
+# deployments. Otherwise nothing is released: the run of the newer push does it.
+
+name: release
+
+on:
+  workflow_call:
+    secrets:
+      GH_PAT:
+        required: true
+      GPG_PRIVATE_KEY:
+        required: true
+      GPG_PASSPHRASE:
+        required: true
+    outputs:
+      state:
+        description: ready when main holds the release, superseded when a newer push will do it
+        value: ${{ jobs.release.outputs.state }}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      state: ${{ steps.publish.outputs.state || steps.state.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # This job holds the token and the key: nothing comes from what another run stored.
+          enable-cache: false
+      - name: Install multicz
+        run: uv sync --frozen --only-group release
+      - name: Check that main still is what was tested
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          state=$(scripts/main-state.sh "$GITHUB_SHA")
+          if [ "$state" = "unsigned" ]; then
+            echo "::error::main holds commits that are not signed: nothing is released"
+            exit 1
+          fi
+          # What was read above, if main moved since the checkout.
+          git switch --quiet --force-create main origin/main
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
+      - name: Sign the commits and the tags
+        if: steps.state.outputs.state == 'ready'
+        uses: ./.github/actions/signing-key # zizmor: ignore[self-repository]
+        with:
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
+      - name: Bump, commit and tag
+        id: bump
+        if: steps.state.outputs.state == 'ready'
+        run: |
+          set -euo pipefail
+          uv run --no-sync multicz plan --summary "$GITHUB_STEP_SUMMARY"
+          mapfile -t components < <(uv run --no-sync multicz plan --output json \
+            | jq -r 'select(.bumps != null) | .bumps | keys[] | select(startswith("hub-") | not)')
+          if [ "${#components[@]}" -eq 0 ]; then exit 0; fi
+          uv run --no-sync multicz bump "${components[@]/#/--component=}" \
+            --commit --tag --sign --output json | tee bump-result.json
+          echo "released=true" >> "$GITHUB_OUTPUT"
+      - name: Push the release commit and its tags
+        id: publish
+        if: steps.bump.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(jq -r '.git.tags[] | "refs/tags/\(.)"' bump-result.json)
+          # Atomic: without the commit on main, no tag is pushed either.
+          if git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push --atomic origin HEAD:refs/heads/main "${tags[@]}"; then
+            echo "state=ready" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          state=$(scripts/main-state.sh "$GITHUB_SHA")
+          if [ "$state" != "superseded" ]; then
+            echo "::error::main refused the release: run this job again"
+            exit 1
+          fi
+          rm bump-result.json
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      - name: Create the GitHub releases
+        if: steps.publish.outputs.state == 'ready'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          commit=$(jq -r '.git.commit' bump-result.json)
+          for tag in $(jq -r '.git.tags[]' bump-result.json); do
+            uv run --no-sync multicz release-notes --tag "$tag" --output md > "notes-${tag}.md"
+            gh release create "$tag" --target "$commit" --title "$tag" --notes-file "notes-${tag}.md"
+          done
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          STATE: ${{ steps.publish.outputs.state || steps.state.outputs.state }}
+        run: |
+          NOTE="No release: no component changed."
+          if [ "$STATE" = "superseded" ]; then NOTE="main moved on: the run of the newer push releases."; fi
+          if [ -f bump-result.json ]; then
+            NOTE="Released: $(jq -r '[.git.tags[] | "`" + . + "`"] | join(", ")' bump-result.json)."
+          fi
+          scripts/summary.sh "release" "$JOB_STATUS" --note "$NOTE"
