@@ -13,10 +13,12 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "actionlint-py>=1.7",
     "mypy>=2.5",
     "pytest>=9.2",
     "ruff>=0.17.8",
     "types-pyyaml>=6.0",
+    "zizmor>=1.33",
 ]
 # What scripts/sync_hub.py needs, which runs next to the token of the Hub.
 hub = [

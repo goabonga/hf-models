@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Chris
 
-.PHONY: help install format lint typecheck test
+.PHONY: help install format lint typecheck test shellcheck workflows
 
 help: ## Show the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,3 +21,10 @@ typecheck: ## Check the types
 
 test: ## Run the tests
 	uv run pytest
+
+shellcheck: ## Check the shell scripts
+	shellcheck $$(git ls-files '*.sh')
+
+workflows: ## Check the workflows
+	uv run actionlint
+	uv run zizmor --no-progress --offline .github
