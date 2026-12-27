@@ -15,9 +15,15 @@ dependencies = []
 dev = [
     "ruff>=0.17.8",
 ]
+# What scripts/sync_hub.py needs, which runs next to the token of the Hub.
+hub = [
+    "huggingface-hub>=2.8",
+    "pyyaml>=6.0",
+]
 
 [tool.uv]
 package = false
+default-groups = ["dev", "hub"]
 
 [tool.ruff]
 line-length = 100
@@ -27,4 +33,5 @@ line-length = 100
 select = ["E", "F", "B", "I", "S"]
 
 [tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["S603", "S607"] # the commands are lists, found in the PATH
 "projects/*/jobs/**" = ["S101", "S311"] # no secret is made of what random draws
