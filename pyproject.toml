@@ -13,7 +13,9 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "mypy>=2.5",
     "ruff>=0.17.8",
+    "types-pyyaml>=6.0",
 ]
 # What scripts/sync_hub.py needs, which runs next to the token of the Hub.
 hub = [
@@ -24,6 +26,10 @@ hub = [
 [tool.uv]
 package = false
 default-groups = ["dev", "hub"]
+
+[tool.mypy]
+strict = true
+files = ["scripts"]
 
 [tool.ruff]
 line-length = 100
