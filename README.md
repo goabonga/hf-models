@@ -95,27 +95,20 @@ repository.
 The repository must be public, or on a plan that has rulesets and required reviewers for private
 ones.
 
-1. Create the branch of the deployments at the first commit, for the first deployment to be a pull
-   request:
-
-   ```sh
-   git push origin "$(git rev-list --max-parents=0 main):refs/heads/hub/production"
-   ```
-
-2. Create the environments and the protections:
+1. Create the environments and the protections:
 
    ```sh
    scripts/apply-environments.sh
    scripts/apply-rulesets.sh
    ```
 
-3. Create the label that signs the commits of a pull request:
+2. Create the label that signs the commits of a pull request:
 
    ```sh
    gh label create resign --description "Sign the commits of this pull request"
    ```
 
-4. Add the secrets:
+3. Add the secrets:
 
    | Secret | Where | What it is |
    | --- | --- | --- |
@@ -126,6 +119,14 @@ ones.
    | `HF_TOKEN` | `hub-jobs` | a token of the Hub that can start jobs, and open pull requests on the repositories of the projects. The job gets it |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `hub-production-plan` | an access to the bucket of the state that can read `hf-models/production/` |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `hub-production-apply` | an access to the bucket of the state that can read and write `hf-models/production/` |
+
+4. Push `main`, which starts the pipeline, and the branch of the deployments, at the first commit for
+   the first deployment to be a pull request:
+
+   ```sh
+   git push --atomic origin main "$(git rev-list --max-parents=0 main):refs/heads/hub/production"
+   gh repo edit --default-branch main
+   ```
 
 ## Development
 
