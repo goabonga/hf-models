@@ -58,8 +58,8 @@ jobs:
         with:
           enable-cache: true
           cache-suffix: ${{ github.job }}
-      # Each project has its own dependencies.
-      - run: for project in projects/*/jobs; do make -C "$project" test; done
+      # Each project has its own dependencies, for its jobs and for its lab.
+      - run: for code in projects/*/jobs projects/*/lab; do make -C "$code" test; done
 
   infra:
     name: infra
