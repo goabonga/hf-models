@@ -17,7 +17,7 @@ updates:
       prefix: ci
       include: scope
   - package-ecosystem: uv
-    directories: ["/", "/projects/*/jobs"]
+    directories: ["/", "/projects/*/jobs", "/projects/*/lab"]
     schedule:
       interval: weekly
     cooldown:
