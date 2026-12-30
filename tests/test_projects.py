@@ -3,12 +3,15 @@
 
 """What is declared and the directories of projects/ are the same.
 
-jobs/ holds the code of a project: it is not a repository of the Hub.
+jobs/ holds the code of a project, and lab/ what prepares its dataset on a computer: they are not
+repositories of the Hub.
 """
 
 import tomllib
 
 import sync_hub
+
+NOT_REPOSITORIES = {"jobs", "lab"}
 
 
 def test_every_directory_is_a_repository() -> None:
@@ -16,7 +19,7 @@ def test_every_directory_is_a_repository() -> None:
     present = {
         path
         for path in (sync_hub.ROOT / "projects").glob("*/*")
-        if path.is_dir() and path.name != "jobs"
+        if path.is_dir() and path.name not in NOT_REPOSITORIES
     }
     assert declared == present
 
