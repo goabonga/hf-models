@@ -87,7 +87,8 @@ jobs:
           fi
           git fetch --quiet origin main
           # What a deployment ships: the same list is in hub-plan.yml.
-          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" infra/hub infra/modules "infra/configs/${ENV}")
+          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" ":(exclude)projects/*/lab/*"
+            infra/hub infra/modules "infra/configs/${ENV}")
           if ! git diff --quiet "$GITHUB_SHA" origin/main -- "${paths[@]}"; then
             git diff --stat "$GITHUB_SHA" origin/main -- "${paths[@]}" | tee result.txt
             echo "::error::main changed since the review: nothing was applied, a new pull request will open"

@@ -81,7 +81,8 @@ jobs:
           pending=false
           if [ "$(jq length "$RUNNER_TEMP/changes.json")" -gt 0 ]; then pending=true; fi
           # What a deployment ships: the same list is in hub-apply.yml.
-          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" infra/hub infra/modules "infra/configs/${ENV}")
+          paths=(":(glob)projects/*/*/**" ":(exclude)projects/*/jobs/*" ":(exclude)projects/*/lab/*"
+            infra/hub infra/modules "infra/configs/${ENV}")
           deployed="origin/hub/${ENV}"
           if ! git rev-parse --verify --quiet "$deployed" > /dev/null; then
             echo "::error::branch hub/${ENV} does not exist - create it once (see README.md)"
