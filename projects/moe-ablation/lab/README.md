@@ -33,7 +33,8 @@ uv run search.py --evaluations 264
 CMA-ES tries a strength for each layer, on the part `tune`, for the `cyber` prompts to be refused
 less, the `harmful` ones as much, and the answers to the `benign` ones to stay the same. A trial takes
 about 7 seconds on 8 cores. The best strengths are in `build/search/strengths.json`, and every trial
-in `build/search/trials.jsonl`.
+in `build/search/trials.jsonl`. A trial only reads the first token of the answers: count the refusals
+of what is found with `uv run measure.py --part test --strengths build/search/strengths.json`.
 
 ## Tests
 
