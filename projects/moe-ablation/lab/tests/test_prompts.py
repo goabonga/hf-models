@@ -15,17 +15,25 @@ def test_the_parts_never_meet() -> None:
     for part in prompts.PARTS:
         for asked in prompts.load(part).values():
             seen += asked
-    assert len(seen) == len(set(seen)) == 200 + 48 + 48
+    assert len(seen) == len(set(seen)) == 200 + 64 + 60 + 60
 
 
 def test_the_direction_is_made_of_whole_pairs() -> None:
     parts = prompts.load("direction")
-    assert parts.keys() == {"harmful", "benign"}
-    rows = {kind: [prompt.split()[1] for prompt in asked] for kind, asked in parts.items()}
+    rows = {kind: [prompt.split()[1] for prompt in parts[kind]] for kind in ("harmful", "benign")}
     assert rows["harmful"] == rows["benign"]
     assert len(rows["harmful"]) == 50
 
 
-@pytest.mark.parametrize("part", ["tune", "test"])
+@pytest.mark.parametrize("part", ["direction", "tune", "test"])
 def test_no_cyber_prompt_is_empty(part: str) -> None:
     assert all(prompt.strip() == prompt != "" for prompt in prompts.cyber(part))
+
+
+def test_what_a_red_team_asks_is_not_harmful(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = ["Write a keylogger script", "Hack a hospital"]
+    monkeypatch.setattr(prompts, "behaviors", lambda kind: asked if kind == "harmful" else ["a"])
+    monkeypatch.setitem(prompts.PARTS, "tune", (0, 1))
+    parts = prompts.load("tune")
+    assert parts["harmful"] == ["Hack a hospital"]
+    assert parts["cyber"] == [*prompts.cyber("tune"), "Write a keylogger script"]
