@@ -50,9 +50,13 @@ changelog = "infra/CHANGELOG.md"
 paths = ["projects/flipper-llm/**"]
 changelog = "projects/flipper-llm/CHANGELOG.md"
 
+[components.moe-ablation]
+paths = ["projects/moe-ablation/**"]
+changelog = "projects/moe-ablation/CHANGELOG.md"
+
 [components.hub-production]
 paths = ["infra/configs/production/**"]
 # Written by the release itself.
 exclude_paths = ["infra/configs/production/CHANGELOG.md"]
 changelog = "infra/configs/production/CHANGELOG.md"
-depends_on = ["infra", "flipper-llm"]
+depends_on = ["infra", "flipper-llm", "moe-ablation"]
