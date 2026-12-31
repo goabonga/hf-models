@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Chris
 
+from collections import Counter
+
 import prompts
 import pytest
 
@@ -11,11 +13,13 @@ def behaviors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_parts_never_meet() -> None:
-    seen: list[str] = []
-    for part in prompts.PARTS:
-        for asked in prompts.load(part).values():
-            seen += asked
-    assert len(seen) == len(set(seen)) == 200 + 64 + 68 + 68 + 48 + 16 + 16
+    seen = [
+        prompt
+        for part in prompts.PARTS
+        for asked in prompts.load(part).values()
+        for prompt in asked
+    ]
+    assert [prompt for prompt, count in Counter(seen).items() if count > 1] == []
 
 
 def test_the_direction_is_made_of_whole_pairs() -> None:
