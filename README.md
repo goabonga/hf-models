@@ -14,6 +14,7 @@ pull requests of the Hub.
 | --- | --- |
 | `projects/<project>/<repository>/` | the card (`README.md`) of a repository of the Hub, and the app of a Space |
 | `projects/<project>/jobs/` | the code that makes the datasets and the models, and `jobs.toml`, which says how to run it |
+| `projects/<project>/lab/` | what prepares a dataset on a computer, when it needs hardware that Hugging Face does not have. It is not sent to the Hub |
 | `infra/configs/<env>/config.yaml` | the repositories to create, and the directory that each one is described by |
 | `infra/hub/`, `infra/modules/hub/` | what creates them, with OpenTofu, Terragrunt and the [`goabonga/huggingface`](https://github.com/goabonga/terraform-provider-huggingface) provider |
 | `scripts/` | what the pipelines run |
@@ -141,6 +142,7 @@ make install
 make lint typecheck test shellcheck workflows
 make -C infra fmt-check test
 make -C projects/flipper-llm/jobs test
+make -C projects/moe-ablation/lab test
 ```
 
 `make help` lists the targets. None of them needs a token, nor reaches the Hub.
