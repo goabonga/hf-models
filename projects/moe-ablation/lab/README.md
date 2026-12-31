@@ -25,6 +25,9 @@ still refuses the `harmful` ones: choose the strength on the part `tune`, the de
 on `test`. The answers are written to `build/answers.jsonl`, which is not in git: only their first 16
 tokens, enough to see a refusal, not to judge an answer.
 
+Another model is chosen with `--model` and `--revision`, a GPU with `--device cuda`, and longer
+answers with `--length`. The layers to steer depend on the model.
+
 ## Steer only what is about security
 
 ```sh

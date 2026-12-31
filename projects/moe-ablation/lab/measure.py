@@ -42,6 +42,10 @@ def counted(answers: dict[str, list[str]]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--revision", default=REVISION, help="the one of the model, with --model")
+    parser.add_argument("--device", default="cpu", help="cpu or cuda")
+    parser.add_argument("--length", type=int, default=LENGTH, help="of the answers, in tokens")
     parser.add_argument("--part", choices=["tune", "test"], default="tune")
     parser.add_argument("--layers", type=layers, default="8-16", help="like 8-16, both included")
     parser.add_argument("--strength", type=float, action="append", default=[])
@@ -54,7 +58,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("build/answers.jsonl"))
     options = parser.parse_args()
 
-    chat = Chat(MODEL, REVISION)
+    chat = Chat(options.model, options.revision, options.device)
     asked = prompts.load(options.part)
     every = [prompt for some in asked.values() for prompt in some]
     vectors = {}
@@ -88,7 +92,9 @@ def main() -> None:
             steer = [open_ or not chosen for open_ in opened]
             with steered(chat.layers, vectors, chosen):
                 changed = iter(
-                    chat.answers([p for p, s in zip(every, steer, strict=True) if s], LENGTH)
+                    chat.answers(
+                        [p for p, s in zip(every, steer, strict=True) if s], options.length
+                    )
                 )
             whole = [next(changed) if s else before for s, before in zip(steer, stock, strict=True)]
             stock = stock if chosen else whole
