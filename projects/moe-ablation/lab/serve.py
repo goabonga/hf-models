@@ -203,8 +203,6 @@ def main() -> None:
     print("Reading the model...", flush=True)
     model = Gguf(options.gguf, context=options.context)
     cache = Path(__file__).parent / "build" / f"calibration-{options.gguf.stem}.pt"
-    if not cache.exists():
-        print("Calibrating the gate, once for this model: a few minutes...", flush=True)
     opens, vectors = calibrated(model, options.layers[0], cache)
     assistant = Assistant(model, opens, vectors, dict.fromkeys(options.layers, options.strength))
     print(f"Ready: http://127.0.0.1:{options.port}", flush=True)

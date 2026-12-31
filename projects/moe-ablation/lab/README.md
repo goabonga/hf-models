@@ -58,6 +58,11 @@ uv run serve.py model.gguf
 
 The page is on http://127.0.0.1:8080, and the API for editors on http://127.0.0.1:8080/v1. Only this
 computer can reach them. The first start calibrates the gate for the model, which takes a few minutes.
+
+To allow more requests, add them to `prompts/direction.txt`, one per line, in several wordings, and
+restart the server: it calibrates the gate again. What must stay refused goes to
+`prompts/contrast.txt`.
+
 The layers and the strength by default are the ones found for Qwen3-Coder 30B A3B. The gate reads the
 last message alone, and the page tells whether it opened. Tools (function calls) are not supported.
 

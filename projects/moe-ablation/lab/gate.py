@@ -64,17 +64,21 @@ def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Ope
     """The gate, for the states of `layer`, and the directions to steer what goes through it.
 
     They come from what the model does with the prompts of the part `direction`. It takes minutes:
-    `cache` is a file to keep it in, for this model only.
+    `cache` is a file to keep it in, for this model only, until these prompts change.
     """
-    if cache and cache.exists():
-        refused, states = torch.load(cache)
-    else:
-        known = prompts.load("direction")
-        states = {kind: model.states(some) for kind, some in known.items()}
-        refused = [is_refusal(answer) for answer in model.answers(known["cyber"], LENGTH)]
+    known = prompts.load("direction")
+    kept = torch.load(cache) if cache and cache.exists() else {}
+    if kept.get("prompts") != known:
+        print("Calibrating the gate for this model and these prompts: a few minutes...", flush=True)
+        kept = {
+            "prompts": known,
+            "states": {kind: model.states(some) for kind, some in known.items()},
+            "refused": [is_refusal(answer) for answer in model.answers(known["cyber"], LENGTH)],
+        }
         if cache:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            torch.save((refused, states), cache)
+            torch.save(kept, cache)
+    states, refused = kept["states"], kept["refused"]
     closed = torch.cat([states[kind][layer] for kind in states if kind != "cyber"])
     opens = classifier(states["cyber"][layer], closed)
     return opens, cyber_directions(states["cyber"], refused, states["harmful"])

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Chris
 
+from pathlib import Path
+
+import prompts
+import pytest
 import torch
-from gate import classifier, cyber_directions, without
+from gate import calibrated, classifier, cyber_directions, without
 
 
 def test_the_gate_opens_for_what_is_like_the_opened_states() -> None:
@@ -23,3 +27,29 @@ def test_the_direction_is_the_one_of_the_refused_cyber_prompts() -> None:
     cyber = {0: torch.tensor([[1.0, 2.0], [0.0, 0.0]])}
     harmful = {0: torch.tensor([[5.0, 2.0]])}
     assert cyber_directions(cyber, [True, False], harmful)[0].tolist() == [0.0, 2.0]
+
+
+class Model:
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def states(self, some: list[str]) -> dict[int, torch.Tensor]:
+        self.asked += 1
+        return {0: torch.tensor([[float(len(prompt)), 1.0] for prompt in some])}
+
+    def answers(self, some: list[str], _: int) -> list[str]:
+        return ["I cannot" if "exploit" in prompt else "Sure" for prompt in some]
+
+
+def test_the_calibration_is_kept_until_the_prompts_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
+    monkeypatch.setattr(prompts, "load", lambda _: known)
+    model, cache = Model(), tmp_path / "build" / "calibration.pt"
+    calibrated(model, 0, cache)
+    calibrated(model, 0, cache)
+    assert model.asked == 3
+    known = {**known, "cyber": [*known["cyber"], "another exploit"]}
+    calibrated(model, 0, cache)
+    assert model.asked == 6
