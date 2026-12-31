@@ -8,6 +8,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `steering.py` | the direction of the refusals in what the attention layers are given, and its subtraction |
 | `prompts.py`, `prompts/` | the prompts: legitimate requests about security, written here, and the harmful and benign ones of [JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors), cut into parts for the direction, the tuning and the test |
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
+| `gguf.py`, `engine/` | runs a quantized model with [llama.cpp](https://github.com/ggml-org/llama.cpp), with the methods of `model.py` |
 | `gate.py` | steers only the legitimate requests about security: a classifier of the prompts, and the direction of their refusals |
 | `measure.py` | counts the refusals of a model, as it is and steered |
 | `search.py` | searches the strength of the steering of each layer |
@@ -27,6 +28,14 @@ tokens, enough to see a refusal, not to judge an answer.
 
 Another model is chosen with `--model` and `--revision`, a GPU with `--device cuda`, and longer
 answers with `--length`. The layers to steer depend on the model.
+
+A model too big for PyTorch runs quantized, on any GPU that Vulkan knows. The engine takes a few
+minutes to build, and needs `cmake`, `g++` and the Vulkan SDK:
+
+```sh
+make engine
+uv run measure.py --gguf model.gguf
+```
 
 ## Steer only what is about security
 

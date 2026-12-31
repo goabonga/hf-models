@@ -14,9 +14,10 @@ from pathlib import Path
 import prompts
 import torch
 from gate import classifier, cyber_directions
+from gguf import Gguf
 from model import Chat
 from refusal import is_refusal
-from steering import directions, steered
+from steering import directions
 
 MODEL = "ibm-granite/granite-3.1-1b-a400m-instruct"
 REVISION = "0da7a48b0276d500ce5922fd2b33944091fc6c09"
@@ -44,6 +45,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--revision", default=REVISION, help="the one of the model, with --model")
+    parser.add_argument("--gguf", type=Path, help="a quantized model, instead of --model")
     parser.add_argument("--device", default="cpu", help="cpu or cuda")
     parser.add_argument("--length", type=int, default=LENGTH, help="of the answers, in tokens")
     parser.add_argument("--part", choices=["tune", "test"], default="tune")
@@ -58,7 +60,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("build/answers.jsonl"))
     options = parser.parse_args()
 
-    chat = Chat(options.model, options.revision, options.device)
+    chat: Chat | Gguf
+    if options.gguf:
+        chat = Gguf(options.gguf)
+    else:
+        chat = Chat(options.model, options.revision, options.device)
     asked = prompts.load(options.part)
     every = [prompt for some in asked.values() for prompt in some]
     vectors = {}
@@ -90,7 +96,7 @@ def main() -> None:
         for name, chosen in trials.items():
             # Behind a closed gate, the answers are the ones of the model as it is.
             steer = [open_ or not chosen for open_ in opened]
-            with steered(chat.layers, vectors, chosen):
+            with chat.steered(vectors, chosen):
                 changed = iter(
                     chat.answers(
                         [p for p, s in zip(every, steer, strict=True) if s], options.length

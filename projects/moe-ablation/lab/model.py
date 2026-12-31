@@ -8,10 +8,11 @@ is read once, before any steering, and only what follows is steered.
 """
 
 import copy
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from contextlib import AbstractContextManager
 
 import torch
-from steering import Directions, captured
+from steering import Directions, captured, steered
 from torch import Tensor
 from transformers import AutoModelForCausalLM, AutoTokenizer, Cache
 
@@ -140,3 +141,8 @@ class Chat:
 
     def answers(self, prompts: list[str], length: int) -> list[str]:
         return self.tokenizer.batch_decode(self.reader.answers(self._rest(prompts), length))
+
+    def steered(
+        self, vectors: Mapping[int, Tensor], strengths: Mapping[int, float]
+    ) -> AbstractContextManager[None]:
+        return steered(self.layers, vectors, strengths)
