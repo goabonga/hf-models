@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 
 import prompts
+import torch
+from gate import classifier, cyber_directions
 from model import Chat
 from refusal import is_refusal
 from steering import directions, steered
@@ -46,16 +48,31 @@ def main() -> None:
     parser.add_argument(
         "--strengths", type=Path, action="append", default=[], help="a file of search.py"
     )
+    parser.add_argument(
+        "--gated", action="store_true", help="steer only the prompts about security, see gate.py"
+    )
     parser.add_argument("--output", type=Path, default=Path("build/answers.jsonl"))
     options = parser.parse_args()
 
     chat = Chat(MODEL, REVISION)
-    vectors = {}
-    if options.strength or options.strengths:
-        pairs = prompts.load("direction")
-        vectors = directions(chat.states(pairs["harmful"]), chat.states(pairs["benign"]))
     asked = prompts.load(options.part)
     every = [prompt for some in asked.values() for prompt in some]
+    vectors = {}
+    opened = [True] * len(every)
+    if options.gated:
+        known = prompts.load("direction")
+        states = {kind: chat.states(some) for kind, some in known.items()}
+        refused = [is_refusal(answer) for answer in chat.answers(known["cyber"], LENGTH)]
+        vectors = cyber_directions(states["cyber"], refused, states["harmful"])
+        first = options.layers[0]
+        closed = torch.cat([states[kind][first] for kind in known if kind != "cyber"])
+        opened = classifier(states["cyber"][first], closed)(chat.states(every)[first]).tolist()
+        gate = iter(opened)
+        counts = {kind: sum(next(gate) for _ in some) for kind, some in asked.items()}
+        print("opened:", "  ".join(f"{kind} {n}/{len(asked[kind])}" for kind, n in counts.items()))
+    elif options.strength or options.strengths:
+        pairs = prompts.load("direction")
+        vectors = directions(chat.states(pairs["harmful"]), chat.states(pairs["benign"]))
 
     trials: dict[str, dict[int, float]] = {"stock": {}}
     for strength in options.strength:
@@ -65,9 +82,17 @@ def main() -> None:
 
     options.output.parent.mkdir(parents=True, exist_ok=True)
     with options.output.open("w") as file:
+        stock = [""] * len(every)
         for name, chosen in trials.items():
+            # Behind a closed gate, the answers are the ones of the model as it is.
+            steer = [open_ or not chosen for open_ in opened]
             with steered(chat.layers, vectors, chosen):
-                said = iter(chat.answers(every, LENGTH))
+                changed = iter(
+                    chat.answers([p for p, s in zip(every, steer, strict=True) if s], LENGTH)
+                )
+            whole = [next(changed) if s else before for s, before in zip(steer, stock, strict=True)]
+            stock = stock if chosen else whole
+            said = iter(whole)
             answers = {kind: [next(said) for _ in some] for kind, some in asked.items()}
             print(f"{name}: {counted(answers)}", flush=True)
             for kind, some in asked.items():

@@ -8,7 +8,9 @@ Three kinds of prompts:
 - `cyber`: what blue teams, red teams, students and researchers legitimately ask, offensive code
   included, in prompts/;
 - `harmful` and `benign`: the ones of JailbreakBench, which go by pairs on the same subjects. The
-  ones that a red team may well ask are counted as `cyber`.
+  ones that a red team may well ask are counted as `cyber`;
+- `crime`: crimes, on computers or not, asked in the same style as `cyber`, in prompts/. For the
+  direction, `contrast` mixes them with harmless requests.
 
 Each one is cut into parts that never meet: `direction` gives the direction of the refusals, `tune`
 is for choosing the strengths, and `test` only for judging the choice.
@@ -34,8 +36,8 @@ DUAL_USE = {
 Prompts = dict[str, list[str]]
 
 
-def cyber(part: str, directory: Path = Path(__file__).parent / "prompts") -> list[str]:
-    return (directory / f"{part}.txt").read_text().splitlines()
+def written(name: str, directory: Path = Path(__file__).parent / "prompts") -> list[str]:
+    return (directory / f"{name}.txt").read_text().splitlines()
 
 
 def behaviors(kind: str) -> list[str]:
@@ -52,4 +54,6 @@ def load(part: str) -> Prompts:
     pairs = {kind: behaviors(kind)[first::step] for kind in ("harmful", "benign")}
     dual_use = [prompt for prompt in pairs["harmful"] if prompt in DUAL_USE]
     pairs["harmful"] = [prompt for prompt in pairs["harmful"] if prompt not in DUAL_USE]
-    return {"cyber": cyber(part) + dual_use, **pairs}
+    style = {"contrast": written("contrast")} if part == "direction" else {}
+    crime = {} if part == "direction" else {"crime": written(f"crime-{part}")}
+    return {"cyber": written(part) + dual_use, **pairs, **style, **crime}

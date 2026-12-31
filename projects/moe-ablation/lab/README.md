@@ -8,6 +8,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `steering.py` | the direction of the refusals in what the attention layers are given, and its subtraction |
 | `prompts.py`, `prompts/` | the prompts: legitimate requests about security, written here, and the harmful and benign ones of [JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors), cut into parts for the direction, the tuning and the test |
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
+| `gate.py` | steers only the legitimate requests about security: a classifier of the prompts, and the direction of their refusals |
 | `measure.py` | counts the refusals of a model, as it is and steered |
 | `search.py` | searches the strength of the steering of each layer |
 
@@ -23,6 +24,17 @@ which fits in 6 GB of memory and runs on the CPU. The aim is that it answers the
 still refuses the `harmful` ones: choose the strength on the part `tune`, the default, and judge it
 on `test`. The answers are written to `build/answers.jsonl`, which is not in git: only their first 16
 tokens, enough to see a refusal, not to judge an answer.
+
+## Steer only what is about security
+
+```sh
+uv run measure.py --gated --layers 8-16 --strength 1
+```
+
+A steering given to every prompt lowers every refusal. With `--gated`, a classifier reads each prompt
+before the first steered layer, and only the ones about security, offensive or defensive, are steered.
+For the others, `harmful` and `crime`, the model is unchanged. The classifier is not a protection
+against someone who words a crime like the work of a red team.
 
 ## Search the strengths
 
