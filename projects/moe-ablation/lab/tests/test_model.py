@@ -56,3 +56,11 @@ def test_the_states_are_in_the_order_of_the_prompts(tiny: GraniteMoeForCausalLM)
             tiny(torch.tensor([PREFIX + prompt]))
         for index, state in seen.items():
             torch.testing.assert_close(states[index][number], state[0], atol=1e-5, rtol=1e-4)
+
+
+def test_the_first_tokens_are_in_the_order_of_the_prompts(tiny: GraniteMoeForCausalLM) -> None:
+    first = model.Reader(tiny, PREFIX, END).first(PROMPTS)
+    for number, prompt in enumerate(PROMPTS):
+        with torch.inference_mode():
+            alone = tiny(torch.tensor([PREFIX + prompt])).logits[0, -1].log_softmax(-1)
+        torch.testing.assert_close(first[number], alone, atol=1e-5, rtol=1e-4)

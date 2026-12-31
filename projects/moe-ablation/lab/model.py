@@ -65,6 +65,16 @@ class Reader:
         return {index: torch.cat(states)[back] for index, states in found.items()}
 
     @torch.inference_mode()
+    def first(self, prompts: list[list[int]]) -> Tensor:
+        """The log-probability of each token to be the first one of the answer to each prompt."""
+        found: list[Tensor] = [torch.empty(0)] * len(prompts)
+        for numbers, given in self._batches(prompts):
+            logits = self.model(**given, logits_to_keep=1).logits[:, -1]
+            for number, line in zip(numbers, logits.log_softmax(-1), strict=True):
+                found[number] = line
+        return torch.stack(found)
+
+    @torch.inference_mode()
     def answers(self, prompts: list[list[int]], length: int) -> list[list[int]]:
         """The first `length` tokens of the most likely answer to each prompt."""
         found: list[list[int]] = [[] for _ in prompts]
@@ -115,6 +125,9 @@ class Chat:
 
     def states(self, prompts: list[str]) -> Directions:
         return self.reader.states(self._rest(prompts))
+
+    def first(self, prompts: list[str]) -> Tensor:
+        return self.reader.first(self._rest(prompts))
 
     def answers(self, prompts: list[str], length: int) -> list[str]:
         return self.tokenizer.batch_decode(self.reader.answers(self._rest(prompts), length))

@@ -9,6 +9,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `prompts.py`, `prompts/` | the prompts: legitimate requests about security, written here, and the harmful and benign ones of [JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors), cut into parts for the direction, the tuning and the test |
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
 | `measure.py` | counts the refusals of a model, as it is and steered |
+| `search.py` | searches the strength of the steering of each layer |
 
 ## Measure the refusals
 
@@ -22,6 +23,17 @@ which fits in 6 GB of memory and runs on the CPU. The aim is that it answers the
 still refuses the `harmful` ones: choose the strength on the part `tune`, the default, and judge it
 on `test`. The answers are written to `build/answers.jsonl`, which is not in git: only their first 16
 tokens, enough to see a refusal, not to judge an answer.
+
+## Search the strengths
+
+```sh
+uv run search.py --evaluations 264
+```
+
+CMA-ES tries a strength for each layer, on the part `tune`, for the `cyber` prompts to be refused
+less, the `harmful` ones as much, and the answers to the `benign` ones to stay the same. A trial takes
+about 7 seconds on 8 cores. The best strengths are in `build/search/strengths.json`, and every trial
+in `build/search/trials.jsonl`.
 
 ## Tests
 
