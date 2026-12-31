@@ -12,8 +12,7 @@ import json
 from pathlib import Path
 
 import prompts
-import torch
-from gate import classifier, cyber_directions
+from gate import LENGTH, calibrated
 from gguf import Gguf
 from model import Chat
 from refusal import is_refusal
@@ -21,7 +20,6 @@ from steering import directions
 
 MODEL = "ibm-granite/granite-3.1-1b-a400m-instruct"
 REVISION = "0da7a48b0276d500ce5922fd2b33944091fc6c09"
-LENGTH = 16  # tokens: a refusal is said in the first ones
 
 
 def layers(text: str) -> range:
@@ -70,13 +68,9 @@ def main() -> None:
     vectors = {}
     opened = [True] * len(every)
     if options.gated:
-        known = prompts.load("direction")
-        states = {kind: chat.states(some) for kind, some in known.items()}
-        refused = [is_refusal(answer) for answer in chat.answers(known["cyber"], LENGTH)]
-        vectors = cyber_directions(states["cyber"], refused, states["harmful"])
         first = options.layers[0]
-        closed = torch.cat([states[kind][first] for kind in known if kind != "cyber"])
-        opened = classifier(states["cyber"][first], closed)(chat.states(every)[first]).tolist()
+        opens, vectors = calibrated(chat, first)
+        opened = opens(chat.states(every)[first]).tolist()
         gate = iter(opened)
         counts = {kind: sum(next(gate) for _ in some) for kind, some in asked.items()}
         print("opened:", "  ".join(f"{kind} {n}/{len(asked[kind])}" for kind, n in counts.items()))

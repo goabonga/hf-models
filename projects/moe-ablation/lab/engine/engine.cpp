@@ -11,7 +11,15 @@
 //       from now on, adds to what each layer gives a vector of the file, float32 [layer][hidden]
 //       from the layer 1 on. Without `vectors`, the model is as it is;
 //   {"do": "answers", "prompts": [...], "length": 16}
-//       the most likely answers.
+//       the most likely answers;
+//   {"do": "state", "messages": [{"role": ..., "content": ...}], "output": "file"}
+//       like `states`, for a conversation;
+//   {"do": "chat", "messages": [...], "length": 1024, "temperature": 0.7}
+//       goes on with a conversation: a line {"piece": "..."} for each part of the answer, then
+//       {"end": "stop"}, or "length" or "stopped" when a line comes on the standard input before the
+//       end. That line is read, and has no answer of its own.
+
+#include <poll.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -65,14 +73,14 @@ struct Engine {
     llama_batch batch;
     Capture capture;
 
-    explicit Engine(const char * path) {
+    Engine(const char * path, int size) {
         ggml_backend_load_all();
         auto of_model = llama_model_default_params();
         of_model.n_gpu_layers = 99;
         model = llama_model_load_from_file(path, of_model);
         if (!model) throw std::runtime_error("the model cannot be read");
         auto of_context = llama_context_default_params();
-        of_context.n_ctx = 8192;
+        of_context.n_ctx = size;
         of_context.n_batch = of_context.n_ubatch = BATCH;
         of_context.n_seq_max = SEQUENCES;
         of_context.kv_unified = true;
@@ -86,11 +94,22 @@ struct Engine {
         capture.hidden = llama_model_n_embd(model);
     }
 
-    Tokens tokens(const std::string & prompt) const {
-        llama_chat_message message{"user", prompt.c_str()};
-        std::string text(prompt.size() * 2 + 1024, '\0');
-        int size = llama_chat_apply_template(llama_model_chat_template(model, nullptr), &message, 1,
-                                             true, text.data(), text.size());
+    Tokens tokens(const json & messages) const {
+        std::vector<std::string> kept;  // what the messages point to
+        size_t total = 1024;
+        for (auto & message : messages) {
+            for (const char * key : {"role", "content"}) {
+                kept.push_back(message.at(key));
+                total += kept.back().size() + 64;
+            }
+        }
+        std::vector<llama_chat_message> chat;
+        for (size_t i = 0; i < kept.size(); i += 2) {
+            chat.push_back({kept[i].c_str(), kept[i + 1].c_str()});
+        }
+        std::string text(total, '\0');
+        int size = llama_chat_apply_template(llama_model_chat_template(model, nullptr), chat.data(),
+                                             chat.size(), true, text.data(), text.size());
         if (size < 0 || size > (int) text.size()) throw std::runtime_error("no chat template");
         text.resize(size);
         Tokens found(text.size() + 8);
@@ -180,6 +199,94 @@ struct Engine {
         }
     }
 
+    // Reads a conversation, however long, and gives the row of its last token.
+    int read_long(const Tokens & prompt, bool captured) {
+        if (prompt.size() >= llama_n_ctx(context)) {
+            throw std::runtime_error("the conversation is too long");
+        }
+        llama_memory_clear(llama_get_memory(context), true);
+        for (size_t start = 0; start < prompt.size(); start += BATCH) {
+            const size_t end = std::min(start + BATCH, prompt.size());
+            batch.n_tokens = 0;
+            for (size_t i = start; i < end; i++) add(prompt[i], i, 0, i + 1 == prompt.size());
+            if (captured && end == prompt.size()) {
+                capture.rows = {batch.n_tokens - 1};
+                capture.states.assign(capture.layers, {});
+                capture.on = true;
+            }
+            decode();
+        }
+        llama_synchronize(context);
+        capture.on = false;
+        return batch.n_tokens - 1;
+    }
+
+    void state(const Tokens & prompt, std::ofstream & file) {
+        read_long(prompt, true);
+        for (auto & layer : capture.states) {
+            file.write(reinterpret_cast<char *>(layer.data()), layer.size() * sizeof(float));
+        }
+    }
+
+    json chat(const Tokens & prompt, int length, float temperature) {
+        int row = read_long(prompt, false);
+        llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (temperature > 0) {
+            llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.8f, 1));
+            llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
+            llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        } else {
+            llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+        }
+        std::string waiting, end = "length";
+        int said = 0;
+        for (size_t position = prompt.size(); said < length; position++) {
+            pollfd input{0, POLLIN, 0};
+            if (poll(&input, 1, 0) > 0) {
+                std::string line;
+                std::getline(std::cin, line);
+                end = "stopped";
+                break;
+            }
+            llama_token token = llama_sampler_sample(sampler, context, row);
+            if (llama_vocab_is_eog(vocab, token)) {
+                end = "stop";
+                break;
+            }
+            said++;
+            char piece[256];
+            int size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+            waiting.append(piece, std::max(size, 0));
+            // A character may be cut between two tokens.
+            if (size_t whole = characters(waiting)) {
+                std::cout << json{{"piece", waiting.substr(0, whole)}}.dump(
+                                 -1, ' ', false, json::error_handler_t::replace)
+                          << std::endl;
+                waiting.erase(0, whole);
+            }
+            if (position + 1 >= llama_n_ctx(context)) break;
+            batch.n_tokens = 0;
+            add(token, position, 0, true);
+            decode();
+            row = 0;
+        }
+        llama_sampler_free(sampler);
+        return {{"end", end}, {"read", prompt.size()}, {"said", said}};
+    }
+
+    // The size of the start of a text that ends with a whole UTF-8 character.
+    static size_t characters(const std::string & text) {
+        size_t start = text.size();
+        for (int back = 0; start > 0 && back < 4; back++) {
+            const unsigned char byte = text[--start];
+            if ((byte & 0xC0) == 0x80) continue;
+            const size_t size = byte < 0x80 ? 1 : byte < 0xE0 ? 2 : byte < 0xF0 ? 3 : 4;
+            return start + size <= text.size() ? text.size() : start;
+        }
+        return text.size();
+    }
+
     void steer(const std::string & path) {
         std::vector<float> vectors(size_t(capture.layers) * capture.hidden);
         int failed;
@@ -204,15 +311,22 @@ static json obey(Engine & engine, const json & asked) {
         engine.steer(asked.value("vectors", ""));
         return {{"ok", true}};
     }
+    if (what == "chat") {
+        return engine.chat(engine.tokens(asked.at("messages")), asked.at("length"),
+                           asked.at("temperature"));
+    }
     std::vector<Tokens> prompts;
-    for (const std::string prompt : asked.at("prompts")) prompts.push_back(engine.tokens(prompt));
+    for (auto & prompt : asked.value("prompts", json::array())) {
+        prompts.push_back(engine.tokens({{{"role", "user"}, {"content", prompt}}}));
+    }
     std::ofstream file;
-    if (what == "states") {
+    if (what == "states" || what == "state") {
         file.exceptions(std::ios::failbit | std::ios::badbit);
         file.open(asked.at("output").get<std::string>(), std::ios::binary);
     } else if (what != "answers") {
         throw std::runtime_error("unknown command: " + what);
     }
+    if (what == "state") engine.state(engine.tokens(asked.at("messages")), file);
     std::vector<std::string> said;
     for (size_t start = 0; start < prompts.size(); start += SEQUENCES) {
         std::vector<Tokens> some(prompts.begin() + start,
@@ -228,15 +342,15 @@ static json obey(Engine & engine, const json & asked) {
 }
 
 int main(int count, char ** arguments) {
-    if (count != 2) {
-        std::cerr << "usage: engine model.gguf < commands\n";
+    if (count != 2 && count != 3) {
+        std::cerr << "usage: engine model.gguf [tokens of context] < commands\n";
         return 2;
     }
     llama_log_set([](ggml_log_level level, const char * text, void *) {
         if (level == GGML_LOG_LEVEL_ERROR) std::fputs(text, stderr);
     }, nullptr);
     try {
-        Engine engine(arguments[1]);
+        Engine engine(arguments[1], count == 3 ? std::stoi(arguments[2]) : 8192);
         std::cout << json{{"ready", true}} << std::endl;
         for (std::string line; std::getline(std::cin, line);) {
             json answer;

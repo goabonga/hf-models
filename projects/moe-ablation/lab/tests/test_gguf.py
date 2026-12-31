@@ -22,9 +22,14 @@ for line in sys.stdin:
         steering = str(numpy.fromfile(path, "f4").tolist()) if path else "no"
     elif asked["do"] == "answers":
         answer = {{"answers": [steering for _ in asked["prompts"]]}}
-    elif "fail" in asked["prompts"]:
+    elif asked["do"] == "chat":
+        print(json.dumps({{"piece": "one"}}), flush=True)
+        # Waits to be stopped when the conversation says so.
+        stopped = asked["messages"] == ["wait"] and sys.stdin.readline()
+        answer = {{"end": "stopped" if stopped else "stop"}}
+    elif "fail" in asked.get("prompts", []):
         answer = {{"error": "it failed"}}
-    else:
+    elif asked["do"] == "states":
         numpy.arange(len(asked["prompts"]) * 6, dtype="f4").tofile(asked["output"])
         answer = {{"layers": 3, "hidden": 2}}
     print(json.dumps(answer), flush=True)
@@ -60,3 +65,15 @@ def test_an_error_of_the_engine_is_raised(model: Gguf) -> None:
 def test_the_first_layer_cannot_be_steered() -> None:
     with pytest.raises(ValueError, match="1 to 2"):
         table({0: torch.ones(2)}, {0: 1.0}, 2, 2)
+
+
+def test_an_answer_comes_in_parts(model: Gguf) -> None:
+    assert list(model.chat(["go"], 9, 0.0)) == ["one", {"end": "stop"}]
+
+
+@pytest.mark.parametrize("message", ["wait", "go"], ids=["while it answers", "once it has ended"])
+def test_a_stopped_answer_leaves_the_engine_ready(model: Gguf, message: str) -> None:
+    answer = model.chat([message], 9, 0.0)
+    assert next(answer) == "one"
+    answer.close()
+    assert model.answers(["a"], 1) == ["no"]

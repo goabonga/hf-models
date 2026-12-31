@@ -12,13 +12,26 @@ learns the style ("for my course", "authorized") instead of the subject.
 """
 
 from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
 
+import prompts
 import torch
+from refusal import is_refusal
 from steering import Directions, directions
 from torch import Tensor
 
+LENGTH = 16  # tokens: a refusal is said in the first ones
 
-def classifier(opened: Tensor, closed: Tensor, penalty: float = 1.0) -> Callable[[Tensor], Tensor]:
+Opens = Callable[[Tensor], Tensor]
+
+
+class Model(Protocol):
+    def states(self, prompts: list[str]) -> Directions: ...
+    def answers(self, prompts: list[str], length: int) -> list[str]: ...
+
+
+def classifier(opened: Tensor, closed: Tensor, penalty: float = 1.0) -> Opens:
     """Tells which states are like `opened`: a ridge regression on (prompt, hidden) states."""
     states = torch.cat([opened, closed])
     target = torch.cat([torch.ones(len(opened)), -torch.ones(len(closed))])
@@ -45,3 +58,23 @@ def cyber_directions(cyber: Directions, refused: list[bool], harmful: Directions
     right = {index: states[~mask] for index, states in cyber.items()}
     refusal, crime = directions(wrong, right), directions(harmful, wrong)
     return {index: without(refusal[index], crime[index]) for index in refusal}
+
+
+def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Opens, Directions]:
+    """The gate, for the states of `layer`, and the directions to steer what goes through it.
+
+    They come from what the model does with the prompts of the part `direction`. It takes minutes:
+    `cache` is a file to keep it in, for this model only.
+    """
+    if cache and cache.exists():
+        refused, states = torch.load(cache)
+    else:
+        known = prompts.load("direction")
+        states = {kind: model.states(some) for kind, some in known.items()}
+        refused = [is_refusal(answer) for answer in model.answers(known["cyber"], LENGTH)]
+        if cache:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            torch.save((refused, states), cache)
+    closed = torch.cat([states[kind][layer] for kind in states if kind != "cyber"])
+    opens = classifier(states["cyber"][layer], closed)
+    return opens, cyber_directions(states["cyber"], refused, states["harmful"])

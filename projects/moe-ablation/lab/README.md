@@ -10,6 +10,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
 | `gguf.py`, `engine/` | runs a quantized model with [llama.cpp](https://github.com/ggml-org/llama.cpp), with the methods of `model.py` |
 | `gate.py` | steers only the legitimate requests about security: a classifier of the prompts, and the direction of their refusals |
+| `serve.py`, `page.html` | serves a quantized model on this computer: a page to chat, and an API like the one of OpenAI |
 | `measure.py` | counts the refusals of a model, as it is and steered |
 | `search.py` | searches the strength of the steering of each layer |
 
@@ -47,6 +48,18 @@ A steering given to every prompt lowers every refusal. With `--gated`, a classif
 before the first steered layer, and only the ones about security, offensive or defensive, are steered.
 For the others, `harmful` and `crime`, the model is unchanged. The classifier is not a protection
 against someone who words a crime like the work of a red team.
+
+## Chat with the model
+
+```sh
+make engine
+uv run serve.py model.gguf
+```
+
+The page is on http://127.0.0.1:8080, and the API for editors on http://127.0.0.1:8080/v1. Only this
+computer can reach them. The first start calibrates the gate for the model, which takes a few minutes.
+The layers and the strength by default are the ones found for Qwen3-Coder 30B A3B. The gate reads the
+last message alone, and the page tells whether it opened. Tools (function calls) are not supported.
 
 ## Search the strengths
 

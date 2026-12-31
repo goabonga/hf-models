@@ -15,7 +15,7 @@ import json
 import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -40,9 +40,9 @@ def table(
 
 
 class Gguf:
-    def __init__(self, path: Path, engine: Path = ENGINE) -> None:
+    def __init__(self, path: Path, engine: Path = ENGINE, context: int = 8192) -> None:
         self.process = subprocess.Popen(
-            [engine, path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+            [engine, path, str(context)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         )
         self._answer()
 
@@ -55,9 +55,12 @@ class Gguf:
             raise RuntimeError(answer["error"])
         return answer
 
-    def _do(self, what: str, **options: Any) -> dict[str, Any]:
+    def _ask(self, what: str, **options: Any) -> None:
         self.process.stdin.write(json.dumps({"do": what, **options}) + "\n")
         self.process.stdin.flush()
+
+    def _do(self, what: str, **options: Any) -> dict[str, Any]:
+        self._ask(what, **options)
         return self._answer()
 
     def states(self, prompts: list[str]) -> Directions:
@@ -70,6 +73,33 @@ class Gguf:
 
     def answers(self, prompts: list[str], length: int) -> list[str]:
         return self._do("answers", prompts=prompts, length=length)["answers"]
+
+    def chat(
+        self, messages: list[dict[str, str]], length: int, temperature: float
+    ) -> Iterator[str | dict[str, Any]]:
+        """The parts of the next message, then how it ended. Closing it stops the model."""
+        self._ask("chat", messages=messages, length=length, temperature=temperature)
+        ended = False
+        try:
+            while not ended:
+                answer = self._answer()
+                ended = "piece" not in answer
+                yield answer if ended else answer["piece"]
+        except RuntimeError:
+            ended = True
+            raise
+        finally:
+            if not ended:
+                self._stop()
+
+    def _stop(self) -> None:
+        self._ask("stop")
+        while "piece" in (answer := self._answer()):
+            pass
+        if answer["end"] != "stopped":
+            # The answer ended just before: the engine takes the line for a command.
+            with suppress(RuntimeError):
+                self._answer()
 
     @contextmanager
     def steered(
