@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris
+
+import model
+import pytest
+import torch
+from steering import captured
+from transformers import GraniteMoeConfig, GraniteMoeForCausalLM
+
+END = 0
+PREFIX = [5, 6, 7, 8]
+PROMPTS = [[9, 10, 11], [12], [13, 14, 15, 16, 17], [18, 19]]
+
+
+@pytest.fixture(scope="module")
+def tiny() -> GraniteMoeForCausalLM:
+    """A mixture of experts drawn at random: nothing is downloaded."""
+    torch.manual_seed(0)
+    config = GraniteMoeConfig(
+        vocab_size=64,
+        hidden_size=16,
+        intermediate_size=16,
+        num_hidden_layers=3,
+        num_attention_heads=2,
+        num_key_value_heads=1,
+        num_local_experts=4,
+        num_experts_per_tok=2,
+        pad_token_id=END,
+        eos_token_id=END,
+    )
+    return GraniteMoeForCausalLM(config).eval()
+
+
+@pytest.fixture(autouse=True)
+def small_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(model, "BATCH", 3)
+
+
+def test_the_answers_are_the_ones_of_each_prompt_read_alone(tiny: GraniteMoeForCausalLM) -> None:
+    alone = []
+    for prompt in PROMPTS:
+        tokens = PREFIX + prompt
+        for _ in range(6):
+            with torch.inference_mode():
+                tokens.append(int(tiny(torch.tensor([tokens])).logits[0, -1].argmax()))
+        said = tokens[len(PREFIX) + len(prompt) :]
+        alone.append(said[: said.index(END)] if END in said else said)
+    assert model.Reader(tiny, PREFIX, END).answers(PROMPTS, 6) == alone
+
+
+def test_the_states_are_in_the_order_of_the_prompts(tiny: GraniteMoeForCausalLM) -> None:
+    states = model.Reader(tiny, PREFIX, END).states(PROMPTS)
+    assert states.keys() == {0, 1, 2}
+    for number, prompt in enumerate(PROMPTS):
+        with torch.inference_mode(), captured(tiny.model.layers) as seen:
+            tiny(torch.tensor([PREFIX + prompt]))
+        for index, state in seen.items():
+            torch.testing.assert_close(states[index][number], state[0], atol=1e-5, rtol=1e-4)

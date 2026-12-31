@@ -7,7 +7,7 @@ version = "0.0.0"
 description = "Measures and corrects the refusals of a mixture of experts."
 requires-python = ">=3.13"
 license = "MIT"
-dependencies = ["huggingface-hub>=2.8", "torch>=2.9"]
+dependencies = ["huggingface-hub>=2.8", "torch>=2.9", "transformers>=5.27"]
 
 [dependency-groups]
 dev = ["pytest>=9.2"]

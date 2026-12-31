@@ -7,6 +7,21 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `refusal.py` | tells a refusal from an answer, by the words that it starts with |
 | `steering.py` | the direction of the refusals in what the attention layers are given, and its subtraction |
 | `prompts.py`, `prompts/` | the prompts: legitimate requests about security, written here, and the harmful and benign ones of [JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors), cut into parts for the direction, the tuning and the test |
+| `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
+| `measure.py` | counts the refusals of a model, as it is and steered |
+
+## Measure the refusals
+
+```sh
+uv run measure.py --layers 8-16 --strength 0.1 --strength 0.15
+uv run measure.py --part test --layers 8-16 --strength 0.1
+```
+
+The model is [Granite 3.1 1B A400M](https://huggingface.co/ibm-granite/granite-3.1-1b-a400m-instruct),
+which fits in 6 GB of memory and runs on the CPU. The aim is that it answers the `cyber` prompts, and
+still refuses the `harmful` ones: choose the strength on the part `tune`, the default, and judge it
+on `test`. The answers are written to `build/answers.jsonl`, which is not in git: only their first 16
+tokens, enough to see a refusal, not to judge an answer.
 
 ## Tests
 
