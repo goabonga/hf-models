@@ -11,9 +11,8 @@ The classifier needs crimes and harmless requests written like the `cyber` promp
 learns the style ("for my course", "authorized") instead of the subject.
 """
 
-from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import prompts
 import torch
@@ -23,23 +22,38 @@ from torch import Tensor
 
 LENGTH = 16  # tokens: a refusal is said in the first ones
 
-Opens = Callable[[Tensor], Tensor]
-
 
 class Model(Protocol):
     def states(self, prompts: list[str]) -> Directions: ...
     def answers(self, prompts: list[str], length: int) -> list[str]: ...
 
 
-def classifier(opened: Tensor, closed: Tensor, penalty: float = 1.0) -> Opens:
-    """Tells which states are like `opened`: a ridge regression on (prompt, hidden) states."""
+class Gate:
+    """Tells which prompt states are like the `opened` ones. A few numbers: cheap to keep."""
+
+    def __init__(self, mean: Tensor, scale: Tensor, weights: Tensor, bias: float) -> None:
+        self.mean, self.scale, self.weights, self.bias = mean, scale, weights, bias
+
+    def __call__(self, asked: Tensor) -> Tensor:
+        return ((asked - self.mean) / self.scale) @ self.weights + self.bias > 0
+
+    def state(self) -> dict[str, Any]:
+        return {"mean": self.mean, "scale": self.scale, "weights": self.weights, "bias": self.bias}
+
+    @classmethod
+    def load(cls, state: dict[str, Any]) -> "Gate":
+        return cls(**state)
+
+
+def classifier(opened: Tensor, closed: Tensor, penalty: float = 1.0) -> Gate:
+    """Fits the gate: a ridge regression on (prompt, hidden) states."""
     states = torch.cat([opened, closed])
     target = torch.cat([torch.ones(len(opened)), -torch.ones(len(closed))])
     mean, scale = states.mean(0), states.std(0) + 1e-6
     scaled = (states - mean) / scale
     ridge = penalty * states.shape[1] * torch.eye(len(states))
     weights = scaled.T @ torch.linalg.solve(scaled @ scaled.T + ridge, target - target.mean())
-    return lambda asked: ((asked - mean) / scale) @ weights + target.mean() > 0
+    return Gate(mean, scale, weights, float(target.mean()))
 
 
 def without(vector: Tensor, other: Tensor) -> Tensor:
@@ -60,25 +74,28 @@ def cyber_directions(cyber: Directions, refused: list[bool], harmful: Directions
     return {index: without(refusal[index], crime[index]) for index in refusal}
 
 
-def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Opens, Directions]:
+def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Gate, Directions]:
     """The gate, for the states of `layer`, and the directions to steer what goes through it.
 
-    They come from what the model does with the prompts of the part `direction`. It takes minutes:
-    `cache` is a file to keep it in, for this model only, until these prompts change.
+    They come from what the model does with the prompts of the part `direction`. Computing them
+    takes minutes; `cache` keeps only what is needed to run (the gate and the vectors, a few
+    hundred kilobytes), for this model, until these prompts change. It is portable.
     """
     known = prompts.load("direction")
     kept = torch.load(cache) if cache and cache.exists() else {}
-    if not isinstance(kept, dict) or kept.get("prompts") != known:
-        print("Calibrating the gate for this model and these prompts: a few minutes...", flush=True)
-        kept = {
-            "prompts": known,
-            "states": {kind: model.states(some) for kind, some in known.items()},
-            "refused": [is_refusal(answer) for answer in model.answers(known["cyber"], LENGTH)],
-        }
-        if cache:
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(kept, cache)
-    states, refused = kept["states"], kept["refused"]
+    if isinstance(kept, dict) and kept.get("prompts") == known and kept.get("layer") == layer:
+        vectors = {int(index): vector for index, vector in kept["vectors"].items()}
+        return Gate.load(kept["gate"]), vectors
+
+    print("Calibrating the gate for this model and these prompts: a few minutes...", flush=True)
+    states = {kind: model.states(some) for kind, some in known.items()}
+    refused = [is_refusal(answer) for answer in model.answers(known["cyber"], LENGTH)]
     closed = torch.cat([states[kind][layer] for kind in states if kind != "cyber"])
-    opens = classifier(states["cyber"][layer], closed)
-    return opens, cyber_directions(states["cyber"], refused, states["harmful"])
+    gate = classifier(states["cyber"][layer], closed)
+    vectors = cyber_directions(states["cyber"], refused, states["harmful"])
+    if cache:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {"prompts": known, "layer": layer, "gate": gate.state(), "vectors": vectors}, cache
+        )
+    return gate, vectors

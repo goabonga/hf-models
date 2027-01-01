@@ -51,11 +51,14 @@ against someone who words a crime like the work of a red team.
 
 ```sh
 make engine
-uv run serve.py model.gguf
+make serve GGUF=model.gguf
 ```
 
 The page is on http://127.0.0.1:8080, and the API for editors on http://127.0.0.1:8080/v1. Only this
-computer can reach them. The first start calibrates the gate for the model, which takes a few minutes.
+computer can reach them. The first start calibrates the gate for the model, which takes a few minutes;
+it then keeps only what runs (the gate and the vectors, a few hundred kilobytes) in
+`build/calibration-<model>.pt`. To run the same setup on another computer, copy that file and
+`build/engine` next to the GGUF: the next start reuses the calibration without the model.
 
 To allow more requests, add them to `prompts/direction.txt`, one per line, in several wordings, and
 restart the server: it calibrates the gate again. What must stay refused goes to

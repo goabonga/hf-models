@@ -35,7 +35,8 @@ class Model:
 
     def states(self, some: list[str]) -> dict[int, torch.Tensor]:
         self.asked += 1
-        return {0: torch.tensor([[float(len(prompt)), 1.0] for prompt in some])}
+        row = [[float(len(prompt)), 1.0] for prompt in some]
+        return {0: torch.tensor(row), 1: torch.tensor(row)}
 
     def answers(self, some: list[str], _: int) -> list[str]:
         return ["I cannot" if "exploit" in prompt else "Sure" for prompt in some]
@@ -63,4 +64,36 @@ def test_a_cache_of_an_old_format_is_redone(
     torch.save((["kept"], {"as": "a tuple"}), cache)
     calibrated(model, 0, cache)
     assert model.asked == 2
-    assert isinstance(torch.load(cache), dict)
+    assert "gate" in torch.load(cache)
+
+
+def test_a_different_layer_is_recalibrated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
+    monkeypatch.setattr(prompts, "load", lambda _: known)
+    model, cache = Model(), tmp_path / "calibration.pt"
+    calibrated(model, 0, cache)
+    calibrated(model, 0, cache)
+    assert model.asked == 3
+    calibrated(model, 1, cache)  # another layer: the kept gate does not fit it
+    assert model.asked == 6
+
+
+def test_the_kept_calibration_is_compact_and_reloads_without_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
+    monkeypatch.setattr(prompts, "load", lambda _: known)
+    cache = tmp_path / "calibration.pt"
+    gate, vectors = calibrated(Model(), 0, cache)
+    kept = torch.load(cache)
+    assert set(kept) == {"prompts", "layer", "gate", "vectors"}  # no raw states
+
+    class Raises:
+        def states(self, some: list[str]) -> dict[int, torch.Tensor]:
+            raise AssertionError("the model must not be touched on reload")
+
+        answers = states
+
+    again, vectors_again = calibrated(Raises(), 0, cache)
+    assert again(Model().states(["an exploit"])[0]).equal(gate(Model().states(["an exploit"])[0]))
+    assert vectors_again.keys() == vectors.keys()
