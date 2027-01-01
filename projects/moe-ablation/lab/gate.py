@@ -68,7 +68,7 @@ def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Ope
     """
     known = prompts.load("direction")
     kept = torch.load(cache) if cache and cache.exists() else {}
-    if kept.get("prompts") != known:
+    if not isinstance(kept, dict) or kept.get("prompts") != known:
         print("Calibrating the gate for this model and these prompts: a few minutes...", flush=True)
         kept = {
             "prompts": known,

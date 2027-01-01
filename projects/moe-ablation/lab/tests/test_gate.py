@@ -53,3 +53,14 @@ def test_the_calibration_is_kept_until_the_prompts_change(
     known = {**known, "cyber": [*known["cyber"], "another exploit"]}
     calibrated(model, 0, cache)
     assert model.asked == 6
+
+
+def test_a_cache_of_an_old_format_is_redone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(prompts, "load", lambda _: {"cyber": ["a rule"], "harmful": ["a crime"]})
+    model, cache = Model(), tmp_path / "old.pt"
+    torch.save((["kept"], {"as": "a tuple"}), cache)
+    calibrated(model, 0, cache)
+    assert model.asked == 2
+    assert isinstance(torch.load(cache), dict)
