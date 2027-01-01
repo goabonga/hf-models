@@ -7,8 +7,8 @@ The direction of the refusals, at a layer, is the mean of what it is given for t
 model should refuse, less the mean for the ones that it should answer. Subtracting a part of it
 makes the model refuse less.
 
-Setting the projection on this direction to zero is not the same, and does the opposite on Granite:
-the answered prompts are not at zero, but far on the negative side.
+Setting the projection on this direction to zero is not the same, and can do the opposite: the
+answered prompts are not at zero, but far on the negative side, as seen on the models tried here.
 """
 
 from collections.abc import Iterator, Mapping
