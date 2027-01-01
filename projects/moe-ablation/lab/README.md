@@ -55,6 +55,8 @@ make engine
 make serve GGUF=model.gguf
 ```
 
+![The same request, refused by the model as it is, then answered once corrected](demo.gif)
+
 The page is on http://127.0.0.1:8080, and the API for editors on http://127.0.0.1:8080/v1. Only this
 computer can reach them. The first start calibrates the gate for the model, which takes a few minutes;
 it then keeps only what runs (the gate and the vectors, a few hundred kilobytes) in
