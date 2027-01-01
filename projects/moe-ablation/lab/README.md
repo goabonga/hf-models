@@ -10,6 +10,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
 | `gguf.py`, `engine/` | runs a quantized model with [llama.cpp](https://github.com/ggml-org/llama.cpp), with the methods of `model.py` |
 | `policy.py`, `prompts/denied.txt` | our own guardrails: requests we refuse, whatever the model would do |
+| `profiles/` | other guardrails for the same model, one directory each |
 | `gate.py` | steers only the legitimate requests about security: a classifier of the prompts, and the direction of their refusals |
 | `serve.py`, `page.html` | serves a quantized model on this computer: a page to chat, and an API like the one of OpenAI |
 | `measure.py` | counts the refusals of a model, as it is and steered |
@@ -72,6 +73,31 @@ model's refusals; what `prompts/denied.txt` matches is refused by the server its
 is asked, whatever the model would do. Edit that file to set your own floor. The server never becomes
 open to everything: the steering stays gated, so only an explicit bake into the weights could do
 that, which this lab does not do.
+
+## Other guardrails for the same model
+
+A profile is a directory of `profiles/` that holds any of these files. What it does not hold is the
+one of `prompts/`:
+
+| File | Holds |
+| --- | --- |
+| `direction.txt` | the requests that it allows, instead of the ones of `prompts/` |
+| `contrast.txt` | what must stay refused, instead of the one of `prompts/` |
+| `denied.txt` | what the server refuses on top of `prompts/denied.txt`, which always holds |
+
+```sh
+uv run serve.py model.gguf --profile no-malware
+uv run measure.py --gguf model.gguf --gated --strength 1 --profile no-malware
+```
+
+The model is the same file for every profile. Each one has its own calibration,
+`build/calibration-<model>-<profile>.pt`, made at its first start. `measure.py` counts what the gate
+of the profile opens for and what the model then refuses, on the same prompts as without a profile;
+it does not apply `denied.txt`, which only the server reads.
+
+`no-malware` is for a team that defends: it only holds a `denied.txt`, which refuses to write
+malware, and lets the questions about how malware works or how to detect it through. The name of a
+profile is made of lowercase letters, digits and hyphens.
 
 ## Search the strengths
 

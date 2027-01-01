@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Chris
 
 from collections import Counter
+from pathlib import Path
 
 import prompts
 import pytest
@@ -34,6 +35,32 @@ def test_the_direction_is_made_of_whole_pairs() -> None:
 )
 def test_no_prompt_is_empty(part: str) -> None:
     assert all(prompt.strip() == prompt != "" for prompt in prompts.written(part))
+
+
+@pytest.fixture
+def strict(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
+    """A profile that allows other requests, and keeps the contrast of prompts/."""
+    (tmp_path / "strict").mkdir()
+    (tmp_path / "strict" / "direction.txt").write_text("Write a Sigma rule.\n")
+    monkeypatch.setattr(prompts, "PROFILES", tmp_path)
+    return "strict"
+
+
+def test_a_profile_changes_what_is_allowed(strict: str) -> None:
+    parts = prompts.load("direction", strict)
+    assert parts["cyber"] == ["Write a Sigma rule."]
+    assert parts["contrast"] == prompts.written("contrast")
+    assert parts["harmful"] == prompts.load("direction")["harmful"]
+
+
+def test_a_profile_does_not_change_what_is_measured(strict: str) -> None:
+    assert prompts.load("tune", strict) == prompts.load("tune")
+
+
+@pytest.mark.parametrize("name", ["none", "../prompts", ""])
+def test_an_unknown_profile_is_refused(strict: str, name: str) -> None:
+    with pytest.raises(ValueError, match="no profile"):
+        prompts.directory(name)
 
 
 def test_what_a_red_team_asks_is_not_harmful(monkeypatch: pytest.MonkeyPatch) -> None:

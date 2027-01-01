@@ -52,9 +52,14 @@ def main() -> None:
     parser.add_argument(
         "--gated", action="store_true", help="steer only the prompts about security, see gate.py"
     )
+    parser.add_argument("--profile", help="a directory of profiles/, with --gated")
     parser.add_argument("--output", type=Path, default=Path("build/answers.jsonl"))
     options = parser.parse_args()
 
+    if options.profile and not options.gated:
+        parser.error("--profile changes what the gate opens for: give --gated too")
+    if options.profile:
+        prompts.directory(options.profile)  # before the model is read: it must exist
     chat: Chat | Gguf
     if options.gguf:
         chat = Gguf(options.gguf)
@@ -68,7 +73,7 @@ def main() -> None:
     opened = [True] * len(every)
     if options.gated:
         first = options.layers[0]
-        opens, vectors = calibrated(chat, first)
+        opens, vectors = calibrated(chat, first, profile=options.profile)
         opened = opens(chat.states(every)[first]).tolist()
         gate = iter(opened)
         counts = {kind: sum(next(gate) for _ in some) for kind, some in asked.items()}

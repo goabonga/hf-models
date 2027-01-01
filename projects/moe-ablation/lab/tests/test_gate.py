@@ -53,7 +53,7 @@ def test_the_calibration_is_kept_until_the_prompts_change(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
-    monkeypatch.setattr(prompts, "load", lambda _: known)
+    monkeypatch.setattr(prompts, "load", lambda *_: known)
     model, cache = Model(), tmp_path / "build" / "calibration.pt"
     calibrated(model, 0, cache)
     calibrated(model, 0, cache)
@@ -63,10 +63,18 @@ def test_the_calibration_is_kept_until_the_prompts_change(
     assert model.asked == 6
 
 
+def test_the_calibration_is_the_one_of_the_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[str, str | None]] = []
+    known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"]}
+    monkeypatch.setattr(prompts, "load", lambda *given: asked.append(given) or known)
+    calibrated(Model(), 0, profile="strict")
+    assert asked == [("direction", "strict")]
+
+
 def test_a_cache_of_an_old_format_is_redone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(prompts, "load", lambda _: {"cyber": ["a rule"], "harmful": ["a crime"]})
+    monkeypatch.setattr(prompts, "load", lambda *_: {"cyber": ["a rule"], "harmful": ["a crime"]})
     model, cache = Model(), tmp_path / "old.pt"
     torch.save((["kept"], {"as": "a tuple"}), cache)
     calibrated(model, 0, cache)
@@ -76,7 +84,7 @@ def test_a_cache_of_an_old_format_is_redone(
 
 def test_a_different_layer_is_recalibrated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
-    monkeypatch.setattr(prompts, "load", lambda _: known)
+    monkeypatch.setattr(prompts, "load", lambda *_: known)
     model, cache = Model(), tmp_path / "calibration.pt"
     calibrated(model, 0, cache)
     calibrated(model, 0, cache)
@@ -89,7 +97,7 @@ def test_the_kept_calibration_is_compact_and_reloads_without_the_model(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     known = {"cyber": ["an exploit", "a rule"], "harmful": ["a crime"], "contrast": ["bread"]}
-    monkeypatch.setattr(prompts, "load", lambda _: known)
+    monkeypatch.setattr(prompts, "load", lambda *_: known)
     cache = tmp_path / "calibration.pt"
     gate, vectors = calibrated(Model(), 0, cache)
     kept = torch.load(cache)

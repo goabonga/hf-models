@@ -77,14 +77,17 @@ def cyber_directions(cyber: Directions, refused: list[bool], harmful: Directions
     return {index: without(refusal[index], crime[index]) for index in refusal}
 
 
-def calibrated(model: Model, layer: int, cache: Path | None = None) -> tuple[Gate, Directions]:
+def calibrated(
+    model: Model, layer: int, cache: Path | None = None, profile: str | None = None
+) -> tuple[Gate, Directions]:
     """The gate, for the states of `layer`, and the directions to steer what goes through it.
 
-    They come from what the model does with the prompts of the part `direction`. Computing them
+    They come from what the model does with the prompts of the part `direction`, the ones of the
+    profile when one is given. Computing them
     takes minutes; `cache` keeps only what is needed to run (the gate and the vectors, a few
     hundred kilobytes), for this model, until these prompts change. It is portable.
     """
-    known = prompts.load("direction")
+    known = prompts.load("direction", profile)
     kept = torch.load(cache) if cache and cache.exists() else {}
     if isinstance(kept, dict) and kept.get("prompts") == known and kept.get("layer") == layer:
         vectors = {int(index): vector for index, vector in kept["vectors"].items()}

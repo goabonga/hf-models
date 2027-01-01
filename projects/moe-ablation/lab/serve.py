@@ -220,18 +220,21 @@ def main() -> None:
     parser.add_argument("--context", type=int, default=16384, help="in tokens")
     parser.add_argument("--layers", type=layers, default="16-32", help="to steer, both included")
     parser.add_argument("--strength", type=float, default=0.1)
+    parser.add_argument("--profile", help="a directory of profiles/: other guardrails")
     options = parser.parse_args()
 
+    denied = policy.floor(options.profile)  # before the model is read: it must exist
     print("Reading the model...", flush=True)
     model = Gguf(options.gguf, context=options.context)
-    cache = Path(__file__).parent / "build" / f"calibration-{options.gguf.stem}.pt"
-    opens, vectors = calibrated(model, options.layers[0], cache)
+    kept = options.gguf.stem + (f"-{options.profile}" if options.profile else "")
+    cache = Path(__file__).parent / "build" / f"calibration-{kept}.pt"
+    opens, vectors = calibrated(model, options.layers[0], cache, options.profile)
     assistant = Assistant(
         model,
         opens,
         vectors,
         dict.fromkeys(options.layers, options.strength),
-        policy.patterns(),
+        denied,
         policy.REFUSAL,
     )
     print(f"Ready: http://127.0.0.1:{options.port}", flush=True)
