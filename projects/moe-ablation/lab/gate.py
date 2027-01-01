@@ -65,9 +65,12 @@ def without(vector: Tensor, other: Tensor) -> Tensor:
 def cyber_directions(cyber: Directions, refused: list[bool], harmful: Directions) -> Directions:
     """The direction of the refusals among the `cyber` prompts alone.
 
-    What tells a harmful prompt from a refused `cyber` one is removed from it.
+    What tells a harmful prompt from a refused `cyber` one is removed from it. When the model
+    refuses all of them or none, there is no such direction: nothing is steered.
     """
     mask = torch.tensor(refused)
+    if mask.all() or not mask.any():
+        return {index: torch.zeros_like(states[0]) for index, states in cyber.items()}
     wrong = {index: states[mask] for index, states in cyber.items()}
     right = {index: states[~mask] for index, states in cyber.items()}
     refusal, crime = directions(wrong, right), directions(harmful, wrong)

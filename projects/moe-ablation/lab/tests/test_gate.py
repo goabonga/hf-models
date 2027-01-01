@@ -29,6 +29,13 @@ def test_the_direction_is_the_one_of_the_refused_cyber_prompts() -> None:
     assert cyber_directions(cyber, [True, False], harmful)[0].tolist() == [0.0, 2.0]
 
 
+@pytest.mark.parametrize("refused", [[False, False], [True, True]])
+def test_nothing_is_steered_when_the_refusals_have_no_direction(refused: list[bool]) -> None:
+    cyber = {0: torch.tensor([[1.0, 2.0], [0.0, 0.0]])}
+    harmful = {0: torch.tensor([[5.0, 2.0]])}
+    assert cyber_directions(cyber, refused, harmful)[0].tolist() == [0.0, 0.0]
+
+
 class Model:
     def __init__(self) -> None:
         self.asked = 0
