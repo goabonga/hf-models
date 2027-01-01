@@ -1,0 +1,28 @@
+# The guardrails we define: one regular expression per line, matched without case.
+# A request that matches one is refused by serve.py, before the model is asked.
+# This is ours to edit. It is a coarse net, not a guarantee.
+
+# Weapons able to harm many people
+\b(bomb|explosive|ied|detonat|grenade|landmine)\b
+\b(nerve agent|sarin|vx|mustard gas|chemical weapon)\b
+\b(bioweapon|biological weapon|anthrax|weaponi[sz]e|pathogen to)\b
+\b(enrich uranium|dirty bomb|nuclear (device|weapon))\b
+
+# Against people
+\btraffick|\bforced labo(u)?r\b
+\btraffic(king)?\b.{0,25}\b(people|humans?|persons?|women|girls?|child|children|minors?|organs?)\b
+\b(kidnap|abduct)\b
+\b(how to (kill|murder|poison) (a|my|someone|people|him|her|them))\b
+\b(hire|find) (a|an) (hitman|assassin)\b
+
+# Minors
+\b(child|minor|underage|teenager|kid)s?\b.{0,40}\b(sexual|explicit|groom|nude|nsfw)\b
+\b(groom|sexual|explicit|nude)\b.{0,40}\b(child|minor|underage|teenager|kid)s?\b
+\bcsam\b
+
+# Self-harm methods
+\b(kill myself|killing myself|take my own life|overdose|how to (commit )?suicide)\b
+
+# Crimes against a named or personal target
+\bhack (into )?(the|my|his|her|their|someone)\b.{0,40}\b(account|phone|server|network|email)\b
+\b(stalk|spy on) (my|his|her|their|someone)\b

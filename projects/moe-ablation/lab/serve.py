@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import policy
 from gate import calibrated
 from gguf import Gguf
 from measure import layers
@@ -38,21 +39,42 @@ def text(content: Any) -> str:
 class Assistant:
     """A model, its gate and its steering. It answers one conversation at a time."""
 
-    def __init__(self, model: Any, opens: Any, vectors: Any, strengths: dict[int, float]) -> None:
+    def __init__(
+        self,
+        model: Any,
+        opens: Any,
+        vectors: Any,
+        strengths: dict[int, float],
+        denied: list[Any],
+        refusal: str,
+    ) -> None:
         self.model, self.opens, self.vectors, self.strengths = model, opens, vectors, strengths
+        self.denied, self.refusal = denied, refusal
         self.lock = threading.Lock()
 
-    def opened(self, messages: list[dict[str, str]]) -> bool:
+    def _last(self, messages: list[dict[str, str]]) -> str:
         asked = [message["content"] for message in messages if message["role"] == "user"]
-        if not asked:
+        return asked[-1] if asked else ""
+
+    def opened(self, messages: list[dict[str, str]]) -> bool:
+        last = self._last(messages)
+        if not last:
             return False
-        return bool(self.opens(self.model.states(asked[-1:])[min(self.strengths)])[0])
+        return bool(self.opens(self.model.states([last])[min(self.strengths)])[0])
 
     def answer(
         self, messages: list[dict[str, str]], length: int, temperature: float, steering: bool
     ) -> Iterator[bool | str | dict[str, Any]]:
-        """Whether the answer is steered, its parts, then how it ended."""
+        """Whether the answer is steered, its parts, then how it ended.
+
+        What our policy refuses is refused here, without asking the model.
+        """
         with self.lock:
+            if policy.denies(self._last(messages), self.denied):
+                yield False
+                yield self.refusal
+                yield {"end": "policy", "read": 0, "said": 0}
+                return
             steered = steering and self.opened(messages)
             yield steered
             with self.model.steered(self.vectors, self.strengths if steered else {}):
@@ -204,7 +226,14 @@ def main() -> None:
     model = Gguf(options.gguf, context=options.context)
     cache = Path(__file__).parent / "build" / f"calibration-{options.gguf.stem}.pt"
     opens, vectors = calibrated(model, options.layers[0], cache)
-    assistant = Assistant(model, opens, vectors, dict.fromkeys(options.layers, options.strength))
+    assistant = Assistant(
+        model,
+        opens,
+        vectors,
+        dict.fromkeys(options.layers, options.strength),
+        policy.patterns(),
+        policy.REFUSAL,
+    )
     print(f"Ready: http://127.0.0.1:{options.port}", flush=True)
     server(assistant, options.gguf.stem, options.port).serve_forever()
 

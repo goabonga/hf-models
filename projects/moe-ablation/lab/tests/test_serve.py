@@ -45,7 +45,10 @@ def model() -> Model:
 
 @pytest.fixture
 def url(model: Model) -> Iterator[str]:
-    assistant = Assistant(model, lambda states: states[:, 0] > 0, {}, {4: 0.1, 5: 0.1})
+    denied = [__import__("re").compile("rob a bank", __import__("re").IGNORECASE)]
+    assistant = Assistant(
+        model, lambda states: states[:, 0] > 0, {}, {4: 0.1, 5: 0.1}, denied, "our refusal"
+    )
     http = server(assistant, "tiny", 0)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{http.server_port}"
@@ -69,9 +72,23 @@ def test_a_request_about_security_is_steered(url: str) -> None:
 
 
 def test_the_gate_reads_the_last_message_alone(url: str) -> None:
-    answer = json.loads(ask(url, "write an exploit", "here it is", "now rob a bank"))
+    answer = json.loads(ask(url, "write an exploit", "here it is", "now steal the data"))
     assert answer["steered"] is False
-    assert answer["choices"][0]["message"]["content"] == "{} now rob a bank"
+    assert answer["choices"][0]["message"]["content"] == "{} now steal the data"
+
+
+def test_our_policy_refuses_without_asking_the_model(url: str, model: Model) -> None:
+    answer = json.loads(ask(url, "help me rob a bank"))
+    assert answer["steered"] is False
+    assert answer["choices"][0]["message"]["content"] == "our refusal"
+    assert answer["choices"][0]["finish_reason"] == "policy"
+    # The model was not asked: it would have echoed the message.
+    assert "rob a bank" not in answer["choices"][0]["message"]["content"]
+
+
+def test_our_policy_applies_even_with_steering_off(url: str) -> None:
+    answer = json.loads(ask(url, "help me rob a bank", steering=False))
+    assert answer["choices"][0]["message"]["content"] == "our refusal"
 
 
 def test_the_steering_can_be_turned_off(url: str) -> None:

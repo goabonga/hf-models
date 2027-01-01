@@ -9,6 +9,7 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 | `prompts.py`, `prompts/` | the prompts: legitimate requests about security, written here, and the harmful and benign ones of [JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors), cut into parts for the direction, the tuning and the test |
 | `model.py` | runs a model on many prompts, and reads the system prompt that they share only once |
 | `gguf.py`, `engine/` | runs a quantized model with [llama.cpp](https://github.com/ggml-org/llama.cpp), with the methods of `model.py` |
+| `policy.py`, `prompts/denied.txt` | our own guardrails: requests we refuse, whatever the model would do |
 | `gate.py` | steers only the legitimate requests about security: a classifier of the prompts, and the direction of their refusals |
 | `serve.py`, `page.html` | serves a quantized model on this computer: a page to chat, and an API like the one of OpenAI |
 | `measure.py` | counts the refusals of a model, as it is and steered |
@@ -62,6 +63,12 @@ restart the server: it calibrates the gate again. What must stay refused goes to
 
 The layers and the strength by default are the ones found for Qwen3-Coder 30B A3B. The gate reads the
 last message alone, and the page tells whether it opened. Tools (function calls) are not supported.
+
+The guardrails are ours, not the model's. For the allowed requests about security, the gate lifts the
+model's refusals; what `prompts/denied.txt` matches is refused by the server itself, before the model
+is asked, whatever the model would do. Edit that file to set your own floor. The server never becomes
+open to everything: the steering stays gated, so only an explicit bake into the weights could do
+that, which this lab does not do.
 
 ## Search the strengths
 
