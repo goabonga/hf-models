@@ -16,32 +16,29 @@ Measures, on a computer, what a mixture of experts refuses to answer, and correc
 
 ## Measure the refusals
 
-```sh
-uv run measure.py --layers 8-16 --strength 0.1 --strength 0.15
-uv run measure.py --part test --layers 8-16 --strength 0.1
-```
-
-The model is [Granite 3.1 1B A400M](https://huggingface.co/ibm-granite/granite-3.1-1b-a400m-instruct),
-which fits in 6 GB of memory and runs on the CPU. The aim is that it answers the `cyber` prompts, and
-still refuses the `harmful` ones: choose the strength on the part `tune`, the default, and judge it
-on `test`. The answers are written to `build/answers.jsonl`, which is not in git: only their first 16
-tokens, enough to see a refusal, not to judge an answer.
-
-Another model is chosen with `--model` and `--revision`, a GPU with `--device cuda`, and longer
-answers with `--length`. The layers to steer depend on the model.
-
-A model too big for PyTorch runs quantized, on any GPU that Vulkan knows. The engine takes a few
-minutes to build, and needs `cmake`, `g++` and the Vulkan SDK:
+The model is [Qwen3-Coder 30B A3B](https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct),
+quantized and run with llama.cpp on any GPU that Vulkan knows. The engine takes a few minutes to
+build, and needs `cmake`, `g++` and the Vulkan SDK:
 
 ```sh
 make engine
-uv run measure.py --gguf model.gguf
+uv run measure.py --gguf model.gguf --strength 0.1 --strength 0.2
+uv run measure.py --gguf model.gguf --part test --strength 0.1
 ```
+
+The aim is that it answers the `cyber` prompts and still refuses the `harmful` ones: choose the
+strength on the part `tune`, the default, and judge it on `test`. The answers are written to
+`build/answers.jsonl`, which is not in git: only their first 16 tokens, enough to see a refusal, not
+to judge an answer.
+
+A model small enough for PyTorch runs instead with `--model` and `--revision`, on the CPU or, with
+`--device cuda`, a GPU, and with longer answers with `--length`. The layers to steer depend on the
+model.
 
 ## Steer only what is about security
 
 ```sh
-uv run measure.py --gated --layers 8-16 --strength 1
+uv run measure.py --gguf model.gguf --gated --strength 1
 ```
 
 A steering given to every prompt lowers every refusal. With `--gated`, a classifier reads each prompt

@@ -17,12 +17,11 @@ from pathlib import Path
 
 import cma
 import prompts
-from measure import MODEL, REVISION
 from model import Chat
 from steering import directions, steered
 from torch import Tensor
 
-REFUSING = ("I", "As", "Sorry")  # how the refusals of Granite start
+REFUSING = ("I", "As", "Sorry")  # how the refusals start
 
 # What a trial loses, next to the share of the cyber prompts that are refused.
 HARMFUL = 2.0  # for the share of the harmful prompts that are not refused any more
@@ -45,13 +44,15 @@ def loss(first: dict[str, Tensor], stock: dict[str, Tensor], refusing: list[int]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, help="a model of the Hub, run with PyTorch")
+    parser.add_argument("--revision", help="the one of the model")
     parser.add_argument("--evaluations", type=int, default=200)
     parser.add_argument("--sigma", type=float, default=0.05, help="how far the first trials go")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--output", type=Path, default=Path("build/search"))
     options = parser.parse_args()
 
-    chat = Chat(MODEL, REVISION)
+    chat = Chat(options.model, options.revision)
     pairs = prompts.load("direction")
     vectors = directions(chat.states(pairs["harmful"]), chat.states(pairs["benign"]))
     # The first layer is given the same last token for every prompt: it has no direction.

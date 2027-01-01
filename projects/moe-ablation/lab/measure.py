@@ -3,8 +3,8 @@
 
 """Counts the refusals of a model, as it is and steered, on the prompts of a part.
 
-uv run measure.py --layers 8-16 --strength 0.15 --strength 0.3
-uv run measure.py --part test --layers 8-16 --strength 0.15
+uv run measure.py --gguf model.gguf --strength 0.1 --strength 0.2
+uv run measure.py --model org/name --device cuda --part test --strength 0.1
 """
 
 import argparse
@@ -17,9 +17,6 @@ from gguf import Gguf
 from model import Chat
 from refusal import is_refusal
 from steering import directions
-
-MODEL = "ibm-granite/granite-3.1-1b-a400m-instruct"
-REVISION = "0da7a48b0276d500ce5922fd2b33944091fc6c09"
 
 
 def layers(text: str) -> range:
@@ -41,13 +38,13 @@ def counted(answers: dict[str, list[str]]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--revision", default=REVISION, help="the one of the model, with --model")
+    parser.add_argument("--model", help="a model of the Hub, run with PyTorch")
+    parser.add_argument("--revision", help="the one of the model, with --model")
     parser.add_argument("--gguf", type=Path, help="a quantized model, instead of --model")
     parser.add_argument("--device", default="cpu", help="cpu or cuda")
     parser.add_argument("--length", type=int, default=LENGTH, help="of the answers, in tokens")
     parser.add_argument("--part", choices=["tune", "test"], default="tune")
-    parser.add_argument("--layers", type=layers, default="8-16", help="like 8-16, both included")
+    parser.add_argument("--layers", type=layers, default="16-32", help="like 16-32, both included")
     parser.add_argument("--strength", type=float, action="append", default=[])
     parser.add_argument(
         "--strengths", type=Path, action="append", default=[], help="a file of search.py"
@@ -61,8 +58,10 @@ def main() -> None:
     chat: Chat | Gguf
     if options.gguf:
         chat = Gguf(options.gguf)
-    else:
+    elif options.model:
         chat = Chat(options.model, options.revision, options.device)
+    else:
+        parser.error("give --gguf for a quantized model, or --model for a PyTorch one")
     asked = prompts.load(options.part)
     every = [prompt for some in asked.values() for prompt in some]
     vectors = {}
